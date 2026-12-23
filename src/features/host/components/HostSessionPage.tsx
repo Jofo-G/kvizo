@@ -258,7 +258,7 @@ export function HostSessionPage() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-3xl px-4 py-8">
+      <div className="mx-auto w-full max-w-3xl px-4 py-8">
       <main className="flex flex-col gap-6">
         {/* LOBBY */}
         {isLobby && (
@@ -411,13 +411,14 @@ export function HostSessionPage() {
               />
             )}
 
-            {/* Answers — already scored; the host only corrects what the app got wrong */}
-            {!session.accepting_answers && currentQuestion && !isFollowUp && !isPause && !isSpecial && (currentAnswers?.length ?? 0) > 0 && (
+            {/* Answers — live preview while open; once closed, the host can correct the scoring */}
+            {currentQuestion && !isFollowUp && !isPause && !isSpecial && (currentAnswers?.length ?? 0) > 0 && (
               <AnswerReview
                 question={currentQuestion}
                 answers={currentAnswers!}
                 players={players}
                 options={currentOptions ?? []}
+                live={session.accepting_answers}
                 overrides={optimisticOverrides}
                 loading={overrideLoading}
                 onOverride={handleOverride}

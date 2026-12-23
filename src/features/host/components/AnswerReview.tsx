@@ -8,6 +8,8 @@ interface Props {
   answers: Answer[]
   players: SessionPlayer[]
   options: QuestionOption[]
+  /** Answers are still open: show them as they come in, without points or buttons */
+  live: boolean
   /** Results the host just set that the server has not confirmed yet */
   overrides: Record<string, boolean>
   loading: Record<string, 'approve' | 'reject' | null>
@@ -18,12 +20,16 @@ const iconButton =
   'flex h-11 w-11 items-center justify-center rounded border transition-colors disabled:opacity-60'
 const inactiveButton = 'border-[#7a5c1c]/60 text-[#6b5e42]'
 
-export function AnswerReview({ question, answers, players, options, overrides, loading, onOverride }: Props) {
-  const rows = [...answers]
+export function AnswerReview({ question, answers, players, options, live, overrides, loading, onOverride }: Props) {
+  const rows = answers
+    // A duelist who never answered gets an empty row when the duel closes
+    .filter((a) => !live || a.answer_text !== null || a.selected_option_id !== null)
     .sort((a, b) => new Date(a.submitted_at).getTime() - new Date(b.submitted_at).getTime())
     .map((answer) => ({ answer, correct: overrides[answer.id] ?? answer.is_correct }))
   const correctCount = rows.filter((r) => r.correct === true).length
   const wrongCount = rows.filter((r) => r.correct === false).length
+
+  if (rows.length === 0) return null
 
   function answerLabel(answer: Answer) {
     if (answer.answer_text) return answer.answer_text
@@ -64,43 +70,47 @@ export function AnswerReview({ question, answers, players, options, overrides, l
                   )}
                 </p>
               </div>
-              <span
-                className={`shrink-0 text-lg font-bold tabular-nums ${
-                  answer.points_awarded > 0 ? 'text-green-400' : answer.points_awarded < 0 ? 'text-red-400' : 'text-[#9d8a5e]'
-                }`}
-              >
-                {busy ? '…' : formatSigned(answer.points_awarded)}
-              </span>
-              <div className="flex shrink-0 gap-1.5">
-                <button
-                  aria-label={`Mark ${name}'s answer correct`}
-                  aria-pressed={correct === true}
-                  title="Correct"
-                  disabled={busy}
-                  onClick={() => onOverride(answer, true)}
-                  className={`${iconButton} ${
-                    correct === true
-                      ? 'border-green-700 bg-green-900/50 text-green-400'
-                      : `${inactiveButton} hover:border-green-700 hover:text-green-400`
-                  }`}
-                >
-                  <Check className="h-5 w-5" />
-                </button>
-                <button
-                  aria-label={`Mark ${name}'s answer wrong`}
-                  aria-pressed={correct === false}
-                  title="Wrong"
-                  disabled={busy}
-                  onClick={() => onOverride(answer, false)}
-                  className={`${iconButton} ${
-                    correct === false
-                      ? 'border-red-800 bg-red-950/60 text-red-400'
-                      : `${inactiveButton} hover:border-red-800 hover:text-red-400`
-                  }`}
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
+              {!live && (
+                <>
+                  <span
+                    className={`shrink-0 text-lg font-bold tabular-nums ${
+                      answer.points_awarded > 0 ? 'text-green-400' : answer.points_awarded < 0 ? 'text-red-400' : 'text-[#9d8a5e]'
+                    }`}
+                  >
+                    {busy ? '…' : formatSigned(answer.points_awarded)}
+                  </span>
+                  <div className="flex shrink-0 gap-1.5">
+                    <button
+                      aria-label={`Mark ${name}'s answer correct`}
+                      aria-pressed={correct === true}
+                      title="Correct"
+                      disabled={busy}
+                      onClick={() => onOverride(answer, true)}
+                      className={`${iconButton} ${
+                        correct === true
+                          ? 'border-green-700 bg-green-900/50 text-green-400'
+                          : `${inactiveButton} hover:border-green-700 hover:text-green-400`
+                      }`}
+                    >
+                      <Check className="h-5 w-5" />
+                    </button>
+                    <button
+                      aria-label={`Mark ${name}'s answer wrong`}
+                      aria-pressed={correct === false}
+                      title="Wrong"
+                      disabled={busy}
+                      onClick={() => onOverride(answer, false)}
+                      className={`${iconButton} ${
+                        correct === false
+                          ? 'border-red-800 bg-red-950/60 text-red-400'
+                          : `${inactiveButton} hover:border-red-800 hover:text-red-400`
+                      }`}
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+                </>
+              )}
             </li>
           )
         })}
