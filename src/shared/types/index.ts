@@ -2,7 +2,7 @@
 // Domain types – mirrors the database schema
 // ============================================================
 
-export type QuestionType = 'MULTIPLE_CHOICE' | 'OPEN' | 'PROGRESSIVE_HINTS' | 'FOLLOW_UP' | 'PAUSE' | 'SPECIAL'
+export type QuestionType = 'MULTIPLE_CHOICE' | 'OPEN' | 'PROGRESSIVE_HINTS' | 'FOLLOW_UP' | 'PAUSE' | 'SPECIAL' | 'DUEL'
 export type SessionStatus = 'LOBBY' | 'RUNNING' | 'FINISHED' | 'CANCELLED'
 export type MemberRole = 'OWNER' | 'EDITOR'
 
@@ -99,6 +99,27 @@ export interface QuizExportQuestion {
   hints: Array<Pick<QuestionHint, 'position' | 'text' | 'points'>>
 }
 
+/** One wheel spin. The winner is decided up front so every client lands on it. */
+export interface DuelSpin {
+  winner_id: string
+  /** Session player IDs on the wheel, in segment order */
+  candidate_ids: string[]
+  /** Where in the winning segment the pointer stops, -0.5 to 0.5 (0 = centre) */
+  offset: number
+  /** Also identifies the spin */
+  started_at: string
+}
+
+/** Live state of a DUEL question; only valid while question_id is the current question */
+export interface DuelState {
+  question_id: string
+  /** Session player IDs, at most two, in the order they were picked */
+  duelist_ids: string[]
+  /** null until the host starts the duel */
+  points: number | null
+  spin: DuelSpin | null
+}
+
 export interface QuizSession {
   id: string
   quiz_id: string
@@ -110,6 +131,7 @@ export interface QuizSession {
   /** When the current question started accepting answers (used to measure answer speed) */
   current_question_started_at: string | null
   accepting_answers: boolean
+  duel_state: DuelState | null
   started_at: string | null
   finished_at: string | null
   created_at: string
@@ -173,6 +195,7 @@ export type RealtimeEventType =
   | 'ANSWER_COUNT_UPDATED'
   | 'ANSWERS_REOPENED'
   | 'SCOREBOARD_UPDATED'
+  | 'DUEL_UPDATED'
   | 'SESSION_FINISHED'
 
 export interface RealtimeEvent {

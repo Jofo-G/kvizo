@@ -5,17 +5,20 @@ import type { QuizSession, QuestionOptionSafe, SessionPlayer } from '@/shared/ty
 import { PLAYER_SESSION_KEY, PLAYER_TOKEN_KEY } from '@/shared/types'
 import { supabase } from '@/supabase/client'
 import { useQuery } from '@tanstack/react-query'
+import { getDuel } from '@/shared/lib/questions'
 import { useEffect, useState } from 'react'
+import { PlayerDuelView } from './PlayerDuelView'
 
 interface Props {
   session: QuizSession
+  players: SessionPlayer[]
   myPlayer: SessionPlayer
   submitAnswer: (params: { questionId: string; answerText?: string; selectedOptionId?: string }) => Promise<void>
   questionNumber: number
   totalQuestions: number
 }
 
-export function PlayerQuestionView({ session, myPlayer, submitAnswer, questionNumber, totalQuestions }: Props) {
+export function PlayerQuestionView({ session, players, myPlayer, submitAnswer, questionNumber, totalQuestions }: Props) {
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null)
   const [openText, setOpenText] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -170,6 +173,14 @@ export function PlayerQuestionView({ session, myPlayer, submitAnswer, questionNu
     )
   }
 
+  const isDuel = question.type === 'DUEL'
+  const duel = getDuel(session)
+  const duelStarted = duel?.points != null
+  // Only the duelists answer a duel, and only once the host has started it
+  const canAnswer =
+    question.type !== 'FOLLOW_UP' && question.type !== 'PAUSE' && question.type !== 'SPECIAL' &&
+    (!isDuel || (duelStarted && duel.duelist_ids.includes(myPlayer.id)))
+
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden">
       <div className="absolute inset-[-5%]" style={{ backgroundImage: 'url(/bg.jpg)', backgroundSize: 'cover', backgroundPosition: 'center', filter: 'blur(6px) brightness(0.2)' }} />
@@ -182,11 +193,11 @@ export function PlayerQuestionView({ session, myPlayer, submitAnswer, questionNu
         </span>
       </div>
 
-      <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto p-4">
-        <div className="w-full max-w-md flex flex-col gap-4">
+      <div className="flex flex-1 flex-col items-center overflow-y-auto p-4">
+        <div className="my-auto w-full max-w-md flex flex-col gap-4">
 
           {/* Question text — prominent heading, no card box */}
-          {question.text && question.type !== 'PAUSE' && (
+          {question.text && question.type !== 'PAUSE' && (!isDuel || duelStarted) && (
             <div className="text-center px-2">
               <p
                 className="text-2xl font-bold text-[#e8d5a0] leading-snug"
@@ -244,6 +255,15 @@ export function PlayerQuestionView({ session, myPlayer, submitAnswer, questionNu
             </Card>
           )}
 
+          {isDuel && (
+            <PlayerDuelView
+              key={question.id}
+              session={session}
+              players={players}
+              myPlayer={myPlayer}
+            />
+          )}
+
           {/* Progressive hint — side-accented strip, not a card */}
           {question.type === 'PROGRESSIVE_HINTS' && (
             currentHint ? (
@@ -266,7 +286,7 @@ export function PlayerQuestionView({ session, myPlayer, submitAnswer, questionNu
           )}
 
           {/* Closed notice */}
-          {isClosed && question.type !== 'FOLLOW_UP' && question.type !== 'PAUSE' && question.type !== 'SPECIAL' && (
+          {isClosed && canAnswer && (
             <Card className={`text-center border ${
               myAnswer?.is_correct === true
                 ? 'bg-green-950/40 border-green-700/60'
@@ -290,7 +310,7 @@ export function PlayerQuestionView({ session, myPlayer, submitAnswer, questionNu
           )}
 
           {/* Submitted confirmation while still open */}
-          {submitted && !isClosed && question.type !== 'FOLLOW_UP' && question.type !== 'PAUSE' && question.type !== 'SPECIAL' && (
+          {submitted && !isClosed && canAnswer && (
             <Card className="text-center bg-[#0c0f18] border-[#7a5c1c]">
               <p className="text-[#c8a84b] font-semibold">
                 ✔ Answer submitted
@@ -316,7 +336,7 @@ export function PlayerQuestionView({ session, myPlayer, submitAnswer, questionNu
           )}
 
           {/* Answer controls */}
-          {!isClosed && !submitted && question.type !== 'FOLLOW_UP' && question.type !== 'PAUSE' && question.type !== 'SPECIAL' && (
+          {!isClosed && !submitted && canAnswer && (
             <form onSubmit={handleSubmit} className="flex flex-col gap-3">
               {question.type === 'MULTIPLE_CHOICE' && (
                 <div className="flex flex-col gap-2">
@@ -342,7 +362,7 @@ export function PlayerQuestionView({ session, myPlayer, submitAnswer, questionNu
                 </div>
               )}
 
-              {(question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS') && (
+              {(question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS' || isDuel) && (
                 <div className="flex flex-col gap-3">
                   <input
                     className="w-full rounded border-2 border-[#7a5c1c] bg-[#080a10] px-5 py-4 text-lg text-[#e8d5a0] placeholder-[#6b5e42] outline-none focus:border-[#c8a84b] focus:shadow-[0_0_10px_rgba(200,168,75,0.25)] transition-all"

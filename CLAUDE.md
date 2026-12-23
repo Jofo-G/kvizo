@@ -1,0 +1,99 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working in this repository.
+
+## What this is
+
+Kvizo is a small realtime quiz app for a group of friends, used alongside a presentation shown on a TV. A host runs a session from a laptop, players answer on their phones, and a public leaderboard page can go on the big screen. Keep it simple; this is a hobby project.
+
+React 19 + TypeScript SPA (Vite, Tailwind v4, TanStack Query, React Router 7) talking directly to Supabase (Postgres, Auth, Realtime, Storage). There is no custom backend: trusted logic lives in Postgres functions. `vercel.json` has the SPA rewrite for Vercel.
+
+`README.md` is the untouched Vite template. `quiz-app-implementation-brief.md` is the original spec: good for intent, but the code has moved on (more question types, negative points, Hall of Fame, admin-managed players). Where they disagree, trust the code.
+
+## Commands
+
+```
+npm install
+npm run dev      # Vite dev server
+npm run build    # tsc -b && vite build; this is also the typecheck
+npm run lint     # ESLint
+npm run preview  # serve the production build
+```
+
+- There are no tests and no test runner. Verify with `npm run build` and by trying the flow in a browser.
+- Lint already fails on existing code (12 errors, 3 warnings as of December 2026, largely React hooks rules). Don't add new ones; don't mass-fix them as part of unrelated work.
+- Copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; the app throws on startup without them. Use `.env.local`, not `.env`: only `*.local` is gitignored.
+
+## Layout
+
+- `src/app/router/index.tsx`: all routes, plus the QueryClient and AuthProvider setup
+- `src/features/<feature>/`: `components/`, `hooks/`, `api/` per feature
+- `src/features/quizzes/api/quizApi.ts`: most Supabase calls, including sessions, players and answers, not just quizzes
+- `src/features/sessions/api/realtimeApi.ts`: broadcast subscribe/send
+- `src/shared/types/index.ts`: hand-written types mirroring the DB schema, and localStorage keys
+- `src/shared/components/`: Button, Card, Input, ConfirmDialog, LoadingSpinner
+- `supabase/migrations/`: numbered SQL files; the only record of the schema
+
+## How a live session works
+
+Status goes `LOBBY` → `RUNNING` → `FINISHED`. The `quiz_sessions` row is the source of truth: `current_question_id`, `current_hint_index`, `accepting_answers`, `current_question_started_at`.
+
+- **Persist, then broadcast.** Host actions in `useHostSession` update the row, broadcast on `quiz-session:{id}`, then reload. Clients treat any event only as a signal to refetch and never read state from the payload.
+- Clients also listen to `postgres_changes` on `session_players` and poll every 3s, so the UI must tolerate frequent refetches without losing in-progress input.
+- `HostLeaderboardPage` is public but reuses `useHostSession`, so that hook's reads must work for anonymous users.
+
+**Players have no accounts.** They pick an admin-created `player_profiles` entry; `join_session` returns a token kept in localStorage, and only its SHA-256 hash is stored. Player RPCs (`submit_answer`, `get_my_answer`) authenticate with that token, not `auth.uid()`.
+
+**Access levels:** quiz members (`is_quiz_member()`: rows in `quiz_members`) can edit and host. Only the creator (`quizzes.owner_user_id`) can delete the quiz or manage owners. Admins (`user_profiles.is_admin`) manage player profiles and avatars.
+
+## Scoring
+
+Scoring happens only in Postgres; never compute or write scores from the client.
+
+- `submit_answer` and `override_answer` keep `answers.points_awarded` and `session_players.score` in step, undoing the previous points on a change.
+- `adjust_session_player_score` handles manual points and also adds to `bonus_points`.
+
+| Type | Player answers | Points |
+| --- | --- | --- |
+| `MULTIPLE_CHOICE`, `OPEN` | yes | `default_points`, or minus `negative_points` when wrong |
+| `PROGRESSIVE_HINTS` | yes, once | points of the hint showing at submission |
+| `FOLLOW_UP`, `SPECIAL` | no | host awards manually |
+| `DUEL` | only the two duelists | points the host sets live, for each correct answer; 0 when wrong |
+| `PAUSE` | no | none (break screen) |
+
+`current_hint_index` 0 means no hint shown yet; hint positions start at 1.
+
+**Duels** keep their live state in `quiz_sessions.duel_state` (duelists, points, current wheel spin). It is only valid when its `question_id` is the current question, so read it through `getDuel()`. The host's client decides the spin result up front and saves it; every client then animates its own wheel to that result, and `useDuelSpin` keeps the winner hidden until the wheel stops.
+
+**Adding a question type** touches the `questions_type_check` constraint (new migration), `QuestionType`, the quiz editor and `BulkAddPanel`, import validation in `QuizEditorPage`, `PlayerQuestionView`, and `HostSessionPage`. The "does this type accept answers" check lives in `opensOnStart()` (`src/shared/lib/questions.ts`) for the host, but is still repeated inline as `!== 'FOLLOW_UP' && ...` in the editor, `quizApi.ts` and `PlayerQuestionView`; search for it.
+
+**Adding a question field** also means updating `exportQuiz`, the `QuizExport` types and the `replace_quiz_from_export` function, or it is lost on JSON import/export.
+
+## Database changes
+
+- Add a new numbered file (`018_...sql`); don't edit old migrations. There is no Supabase CLI config here, so migrations are not applied automatically: tell the user when one needs to be run.
+- To change a function, start from its **latest** definition. `submit_answer` is redefined in 001, 013, 014 and 017, `override_answer` in 001, 013 and 017; copying an older one silently drops features.
+- New tables need both RLS policies and explicit grants. RPCs used by players or public pages need `grant execute ... to anon`.
+- `SECURITY DEFINER` functions bypass RLS, so each must do its own check (`is_quiz_member`, `is_admin` or the player token).
+- Never expose correct answers to players: they read options from the `question_options_safe` view, not `question_options`.
+- Update `src/shared/types/index.ts` to match.
+
+## Code conventions
+
+- Import shared code through the `@/` alias (`@/shared/...`, `@/supabase/client`); features import each other with relative paths.
+- Use `import type` for types (`verbatimModuleSyntax`). Unused locals and parameters fail the build, and enums are not allowed (`erasableSyntaxOnly`).
+- Named exports for components; no semicolons, single quotes. There is no formatter config.
+- API functions throw on a Supabase `error`; mutations invalidate the related query keys (`['quizzes']`, `['quiz', id]`, `['questions', quizId]`).
+- Use `ConfirmDialog`, not `window.confirm`.
+- The look is a dark fantasy/gold theme. Existing code mostly uses literal hex classes (`text-[#c8a84b]`) and inline `fontFamily: 'Cinzel, serif'` for headings; matching `wow-*` tokens exist in `src/index.css`. Prefer lucide icons over text labels on compact buttons.
+- Player screens are mobile-first; host screens must work on mobile too.
+
+## Known gaps
+
+Found by reading the code, not yet fixed. Check before relying on these areas, and remove entries once fixed.
+
+- `PlayerSessionView` calls a `leave_session` RPC that no migration defines. The Supabase error is ignored, so "Change player" clears localStorage but may leave the old player in the session.
+- Accepted answers are stored with punctuation stripped (`normalizeAnswer`), but `submit_answer` does not strip it from the player's text, so "St. Louis" won't match.
+- Answering a progressive question before any hint scores 0, although the UI promises maximum points: no hint row has position 0.
+- The UI says a progressive answer can be updated after the next hint, but `submit_answer` rejects a second submission.
+- `001_initial_schema.sql` grants on `question_options_safe` before creating the view, so it fails on an empty database as written.

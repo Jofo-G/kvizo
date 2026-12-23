@@ -55,7 +55,7 @@ export function QuestionEditor({
       fetchOptions(question.id).then((opts) =>
         setOptions(opts.map(({ position, text, is_correct }) => ({ position, text, is_correct }))),
       )
-    } else if (question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS') {
+    } else if (question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS' || question.type === 'DUEL') {
       fetchAcceptedAnswers(question.id).then((aa: AcceptedAnswer[]) =>
         setAcceptedRaw(aa.map((a) => a.answer).join('\n')),
       )
@@ -72,12 +72,12 @@ export function QuestionEditor({
     try {
       await updateQuestion(question.id, {
         text: text || null,
-        default_points: question.type !== 'FOLLOW_UP' && question.type !== 'PAUSE' && question.type !== 'SPECIAL' ? defaultPoints : null,
+        default_points: question.type !== 'FOLLOW_UP' && question.type !== 'PAUSE' && question.type !== 'SPECIAL' && question.type !== 'DUEL' ? defaultPoints : null,
         negative_points: question.type === 'MULTIPLE_CHOICE' || question.type === 'OPEN' ? negativePoints : 0,
       })
       if (question.type === 'MULTIPLE_CHOICE') {
         await upsertOptions(question.id, options)
-      } else if (question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS') {
+      } else if (question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS' || question.type === 'DUEL') {
         const answers = acceptedRaw
           .split('\n')
           .map((l) => l.trim())
@@ -116,9 +116,11 @@ export function QuestionEditor({
             ? 'text-[#9d8a5e]'
             : question.type === 'SPECIAL'
             ? 'text-[#e07a5f]'
+            : question.type === 'DUEL'
+            ? 'text-[#4b9de0]'
             : 'text-[#c8a84b]'
         }`}>
-          {question.type === 'FOLLOW_UP' ? '↪ FOLLOW-UP' : question.type === 'PAUSE' ? '⏸ PAUSE' : question.type === 'SPECIAL' ? '★ SPECIAL' : question.type.replace('_', ' ')} — Q{question.position}
+          {question.type === 'FOLLOW_UP' ? '↪ FOLLOW-UP' : question.type === 'PAUSE' ? '⏸ PAUSE' : question.type === 'SPECIAL' ? '★ SPECIAL' : question.type === 'DUEL' ? '⚔ DUEL' : question.type.replace('_', ' ')} — Q{question.position}
           {question.text ? ` · ${question.text}` : ''}
         </span>
         <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
@@ -228,7 +230,7 @@ export function QuestionEditor({
           )}
 
           {/* ── Accepted answers (open + progressive) ──────── */}
-          {(question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS') && (
+          {(question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS' || question.type === 'DUEL') && (
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-[#9d8a5e]">
@@ -342,6 +344,12 @@ export function QuestionEditor({
           {question.type === 'SPECIAL' && (
             <p className="text-xs text-[#e07a5f]/90 rounded border border-[#e07a5f]/30 bg-[#1a0e0c] px-3 py-2">
               ★ Special — no answer needed. During the session the host gives each player any custom amount of points (positive or negative).
+            </p>
+          )}
+
+          {question.type === 'DUEL' && (
+            <p className="text-xs text-[#4b9de0] rounded border border-[#4b9de0]/30 bg-[#0a121c] px-3 py-2">
+              ⚔ Duel — during the session the host picks two players (or spins the wheel) and sets the points. Only those two can answer; the label above stays hidden from players until the duel starts.
             </p>
           )}
 

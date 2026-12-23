@@ -1,5 +1,5 @@
 import { supabase } from '@/supabase/client'
-import type { QuizSession, SessionPlayer } from '@/shared/types'
+import type { DuelState, QuizSession, SessionPlayer } from '@/shared/types'
 import { fetchSession, fetchSessionPlayers, updateSession } from '../../quizzes/api/quizApi'
 import { broadcastEvent, subscribeToSession } from '../../sessions/api/realtimeApi'
 import { useEffect, useRef, useState } from 'react'
@@ -85,6 +85,24 @@ export function useHostSession(sessionId: string) {
     await reload()
   }
 
+  /** Update the duelist selection; every client re-renders (and spins) from it */
+  async function updateDuel(duel: DuelState) {
+    await updateSession(sessionId, { duel_state: duel })
+    await broadcastEvent(sessionId, { type: 'DUEL_UPDATED' })
+    await reload()
+  }
+
+  /** Lock in the duelists and points, and open answers for the two of them */
+  async function startDuel(duel: DuelState) {
+    await updateSession(sessionId, {
+      duel_state: duel,
+      current_question_started_at: new Date().toISOString(),
+      accepting_answers: true,
+    })
+    await broadcastEvent(sessionId, { type: 'DUEL_UPDATED' })
+    await reload()
+  }
+
   async function closeAnswers() {
     if (!session) return
     await updateSession(sessionId, { accepting_answers: false })
@@ -128,6 +146,8 @@ export function useHostSession(sessionId: string) {
     startQuiz,
     startQuestion,
     revealNextHint,
+    updateDuel,
+    startDuel,
     closeAnswers,
     reopenAnswers,
     finishSession,

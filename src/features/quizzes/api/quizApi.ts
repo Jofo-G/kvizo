@@ -106,7 +106,7 @@ export async function exportQuiz(quiz: Quiz, questions: Question[]): Promise<Qui
     questions.map(async (question) => {
       const [options, acceptedAnswers, hints] = await Promise.all([
         question.type === 'MULTIPLE_CHOICE' ? fetchOptions(question.id) : Promise.resolve([]),
-        question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS'
+        question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS' || question.type === 'DUEL'
           ? fetchAcceptedAnswers(question.id)
           : Promise.resolve([]),
         question.type === 'PROGRESSIVE_HINTS' ? fetchHints(question.id) : Promise.resolve([]),
@@ -174,7 +174,7 @@ export async function bulkCreateQuestions(
         position: startPosition + i * stride,
         type,
         text: namePrefix ?? null,
-        default_points: type !== 'FOLLOW_UP' && type !== 'PAUSE' && type !== 'SPECIAL' ? defaultPoints : null,
+        default_points: type !== 'FOLLOW_UP' && type !== 'PAUSE' && type !== 'SPECIAL' && type !== 'DUEL' ? defaultPoints : null,
         negative_points: type === 'MULTIPLE_CHOICE' || type === 'OPEN' ? (negativePoints ?? 0) : 0,
       })),
     )
@@ -344,7 +344,7 @@ export async function createSession(quizId: string, joinCode: string): Promise<Q
 
 export async function updateSession(
   sessionId: string,
-  updates: Partial<Pick<QuizSession, 'status' | 'current_question_id' | 'current_hint_index' | 'current_question_started_at' | 'accepting_answers' | 'started_at' | 'finished_at'>>,
+  updates: Partial<Pick<QuizSession, 'status' | 'current_question_id' | 'current_hint_index' | 'current_question_started_at' | 'accepting_answers' | 'duel_state' | 'started_at' | 'finished_at'>>,
 ): Promise<void> {
   const { error } = await supabase
     .from('quiz_sessions')

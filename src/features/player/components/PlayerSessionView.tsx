@@ -226,6 +226,7 @@ export function PlayerSessionView({ sessionId }: Props) {
   return (
     <PlayerQuestionView
       session={session}
+      players={players}
       myPlayer={myPlayer!}
       submitAnswer={submitAnswer}
       questionNumber={currentQuestionIndex + 1}

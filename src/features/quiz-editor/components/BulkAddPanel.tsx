@@ -17,6 +17,7 @@ const TYPE_OPTIONS: { value: QuestionType; label: string }[] = [
   { value: 'OPEN', label: 'Open Answer' },
   { value: 'FOLLOW_UP', label: 'Follow-up' },
   { value: 'SPECIAL', label: '★ Special' },
+  { value: 'DUEL', label: '⚔ Duel' },
   { value: 'PAUSE', label: '⏸ Pause' },
 ]
 
@@ -241,7 +242,7 @@ export function BulkAddPanel({ quizId, nextPosition }: Props) {
           )}
 
           {/* Default points for non-progressive, non-followup */}
-          {type !== 'PROGRESSIVE_HINTS' && type !== 'FOLLOW_UP' && type !== 'PAUSE' && type !== 'SPECIAL' && (
+          {type !== 'PROGRESSIVE_HINTS' && type !== 'FOLLOW_UP' && type !== 'PAUSE' && type !== 'SPECIAL' && type !== 'DUEL' && (
             <div className="flex items-center gap-3">
               <label className="text-sm font-medium text-[#9d8a5e] w-36">
                 Points per correct answer
@@ -281,6 +282,12 @@ export function BulkAddPanel({ quizId, nextPosition }: Props) {
           {type === 'SPECIAL' && (
             <p className="text-xs text-[#e07a5f]/90 rounded border border-[#e07a5f]/30 bg-[#1a0e0c] px-3 py-2">
               ★ Special questions have no answer — host awards any custom point amount to each player during the session.
+            </p>
+          )}
+
+          {type === 'DUEL' && (
+            <p className="text-xs text-[#4b9de0] rounded border border-[#4b9de0]/30 bg-[#0a121c] px-3 py-2">
+              ⚔ Duel questions are answered by two players — host picks them and sets the points during the session.
             </p>
           )}
 

@@ -9,7 +9,9 @@ import {
   fetchQuestions,
 } from '../../quizzes/api/quizApi'
 import { useHostSession } from '../hooks/useHostSession'
+import { DuelPanel } from './DuelPanel'
 import { supabase } from '@/supabase/client'
+import { getDuel, opensOnStart } from '@/shared/lib/questions'
 import type { Answer, Question } from '@/shared/types'
 import { QRCodeSVG } from 'qrcode.react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -30,6 +32,8 @@ export function HostSessionPage() {
     startQuiz,
     startQuestion,
     revealNextHint,
+    updateDuel,
+    startDuel,
     closeAnswers,
     reopenAnswers,
     finishSession,
@@ -179,10 +183,13 @@ export function HostSessionPage() {
   const isFollowUp = currentQuestion?.type === 'FOLLOW_UP'
   const isPause = currentQuestion?.type === 'PAUSE'
   const isSpecial = currentQuestion?.type === 'SPECIAL'
+  const isDuel = currentQuestion?.type === 'DUEL'
+  // Duelists are still being chosen; answers have never been open yet
+  const isDuelSetup = isDuel && getDuel(session)?.points == null
 
   function goToNextQuestion() {
     const next = questions![currentIdx + 1]
-    startQuestion(next.id, next.type !== 'FOLLOW_UP' && next.type !== 'PAUSE' && next.type !== 'SPECIAL')
+    startQuestion(next.id, opensOnStart(next.type))
   }
 
   function handleNextQuestionClick() {
@@ -287,7 +294,7 @@ export function HostSessionPage() {
               size="lg"
               className="w-full"
               disabled={players.length === 0 || !questions?.length}
-              onClick={() => startQuiz(questions![0].id, questions![0].type !== 'FOLLOW_UP' && questions![0].type !== 'PAUSE' && questions![0].type !== 'SPECIAL')}
+              onClick={() => startQuiz(questions![0].id, opensOnStart(questions![0].type))}
             >
               START QUIZ
             </Button>
@@ -319,7 +326,7 @@ export function HostSessionPage() {
                     </p>
                   )}
                   <p className="text-sm text-[#9d8a5e] mt-1">
-                    Answers received: {currentAnswers?.length ?? 0} / {players.length}
+                    Answers received: {currentAnswers?.length ?? 0} / {isDuel ? 2 : players.length}
                   </p>
                 </div>
 
@@ -339,7 +346,7 @@ export function HostSessionPage() {
                   )}
                   {!session.accepting_answers && !isPause && (
                     <div className="flex flex-row gap-3">
-                      {!isFollowUp && !isSpecial && (
+                      {!isFollowUp && !isSpecial && !isDuelSetup && (
                         <Button
                           variant="secondary"
                           size="lg"
@@ -376,7 +383,7 @@ export function HostSessionPage() {
                           className="w-full"
                           onClick={() => {
                             const next = questions![currentIdx + 1]
-                            startQuestion(next.id, next.type !== 'FOLLOW_UP' && next.type !== 'PAUSE' && next.type !== 'SPECIAL')
+                            startQuestion(next.id, opensOnStart(next.type))
                           }}
                         >
                           RESUME — NEXT QUESTION ({currentIdx + 2}/{questions?.length})
@@ -386,6 +393,16 @@ export function HostSessionPage() {
                   )}
                 </div>
               </Card>
+            )}
+
+            {isDuel && (
+              <DuelPanel
+                key={session.current_question_id}
+                session={session}
+                players={players}
+                onUpdate={updateDuel}
+                onStart={startDuel}
+              />
             )}
 
             {/* Answer review — shown for non-follow-up, non-pause, non-special types after answers close */}
@@ -420,7 +437,7 @@ export function HostSessionPage() {
                             <p className="text-sm text-[#9d8a5e] mt-0.5">
                               {a.answer_text || (selectedOption ? `${String.fromCharCode(65 + optionIndex)}. ${selectedOption.text}` : a.selected_option_id ? 'Option selected' : '—')}
                             </p>
-                            {a.hint_index_at_submission != null && (
+                            {!isDuel && a.hint_index_at_submission != null && (
                               <p className="text-xs text-[#6b5e42] mt-0.5">
                                 Answered {a.hint_index_at_submission === 0 ? 'before hints' : `after hint ${a.hint_index_at_submission}`}
                               </p>
