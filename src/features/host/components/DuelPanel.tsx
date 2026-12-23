@@ -155,10 +155,14 @@ export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
 
         {duel.variant && (
           <div className="rounded border border-[#7a5c1c] bg-[#0c0f18] px-4 py-3">
-            <p className="text-xs uppercase tracking-wider text-[#9d8a5e]">Question {duelLetter(duel.variant)}</p>
-            <p className="mt-1 text-xl font-bold text-[#e8d5a0]">
-              {chosenQuestion?.text || 'No text saved for this question'}
-            </p>
+            {chosenQuestion?.text ? (
+              <>
+                <p className="text-xs uppercase tracking-wider text-[#9d8a5e]">Question {duelLetter(duel.variant)}</p>
+                <p className="mt-1 text-xl font-bold text-[#e8d5a0]">{chosenQuestion.text}</p>
+              </>
+            ) : (
+              <p className="text-center text-xl font-bold text-[#e8d5a0]">Question {duelLetter(duel.variant)}</p>
+            )}
             {!!chosenQuestion?.accepted_answers.length && (
               <p className="mt-2 text-sm text-[#9d8a5e]">Answer: {chosenQuestion.accepted_answers.join(' / ')}</p>
             )}

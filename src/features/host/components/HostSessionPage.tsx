@@ -9,9 +9,10 @@ import {
   fetchQuestions,
 } from '../../quizzes/api/quizApi'
 import { useHostSession } from '../hooks/useHostSession'
+import { AnswerReview } from './AnswerReview'
 import { DuelPanel } from './DuelPanel'
 import { supabase } from '@/supabase/client'
-import { formatPoints, getDuel, opensOnStart } from '@/shared/lib/questions'
+import { getDuel, opensOnStart } from '@/shared/lib/questions'
 import type { Answer, Question } from '@/shared/types'
 import { QRCodeSVG } from 'qrcode.react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -410,77 +411,17 @@ export function HostSessionPage() {
               />
             )}
 
-            {/* Answer review — shown for non-follow-up, non-pause, non-special types after answers close */}
+            {/* Answers — already scored; the host only corrects what the app got wrong */}
             {!session.accepting_answers && currentQuestion && !isFollowUp && !isPause && !isSpecial && (currentAnswers?.length ?? 0) > 0 && (
-              <Card>
-                <h3 className="text-lg font-semibold text-[#c8a84b] mb-3" style={{ fontFamily: 'Cinzel, serif' }}>
-                  Answer Review — approve or reject each answer
-                </h3>
-                <div className="flex flex-col gap-2">
-                  {[...(currentAnswers ?? [])]
-                    .sort((a, b) => new Date(a.submitted_at).getTime() - new Date(b.submitted_at).getTime())
-                    .map((a, rank) => {
-                    const player = players.find((p) => p.id === a.session_player_id)
-                    const effective = a.id in optimisticOverrides ? optimisticOverrides[a.id] : a.is_correct
-                    const optionIndex = currentOptions?.findIndex((o) => o.id === a.selected_option_id) ?? -1
-                    const selectedOption = optionIndex >= 0 ? currentOptions![optionIndex] : undefined
-                    return (
-                      <div
-                        key={a.id}
-                        className={`flex items-center justify-between rounded-lg px-4 py-3 transition-colors border ${
-                          effective === true ? 'bg-green-950/40 border-green-700/50' :
-                          effective === false ? 'bg-red-950/30 border-red-900/50' :
-                          'bg-[#0c0f18] border-[#7a5c1c]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <span className={`text-lg font-black tabular-nums w-7 shrink-0 ${
-                            rank === 0 ? 'text-[#f0c040]' : rank === 1 ? 'text-[#9d9d9d]' : rank === 2 ? 'text-[#cd7f32]' : 'text-[#6b5e42]'
-                          }`}>#{rank + 1}</span>
-                          <div>
-                            <span className="font-semibold text-[#e8d5a0]">{player?.display_name}</span>
-                            <p className="text-sm text-[#9d8a5e] mt-0.5">
-                              {a.answer_text || (selectedOption ? `${String.fromCharCode(65 + optionIndex)}. ${selectedOption.text}` : a.selected_option_id ? 'Option selected' : '—')}
-                            </p>
-                            {isDuel && (
-                              <p className="mt-0.5 text-sm font-bold text-[#c8a84b]">{formatPoints(a.points_awarded)}</p>
-                            )}
-                            {!isDuel && a.hint_index_at_submission != null && (
-                              <p className="text-xs text-[#6b5e42] mt-0.5">
-                                Answered {a.hint_index_at_submission === 0 ? 'before hints' : `after hint ${a.hint_index_at_submission}`}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex flex-col gap-2 items-center shrink-0 ml-4">
-                          <button
-                            onClick={() => handleOverride(a, true)}
-                            disabled={!!overrideLoading[a.id]}
-                            className={`rounded px-3 py-1.5 text-sm font-bold transition-colors disabled:opacity-60 ${
-                              effective === true
-                                ? 'bg-green-600 text-white border border-green-500'
-                                : 'bg-[#10131e] text-[#9d8a5e] border border-[#7a5c1c] hover:bg-green-800 hover:text-green-300 hover:border-green-700'
-                            }`}
-                          >
-                            {overrideLoading[a.id] === 'approve' ? '…' : `✓ ${effective === true ? (isDuel ? 'Correct' : `${a.points_awarded}pts`) : 'Approve'}`}
-                          </button>
-                          <button
-                            onClick={() => handleOverride(a, false)}
-                            disabled={!!overrideLoading[a.id]}
-                            className={`rounded px-3 py-1.5 text-sm font-bold transition-colors disabled:opacity-60 ${
-                              effective === false
-                                ? 'bg-red-600 text-white border border-red-500'
-                                : 'bg-[#10131e] text-[#9d8a5e] border border-[#7a5c1c] hover:bg-red-900 hover:text-red-300 hover:border-red-800'
-                            }`}
-                          >
-                            {overrideLoading[a.id] === 'reject' ? '…' : '✕ Reject'}
-                          </button>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </Card>
+              <AnswerReview
+                question={currentQuestion}
+                answers={currentAnswers!}
+                players={players}
+                options={currentOptions ?? []}
+                overrides={optimisticOverrides}
+                loading={overrideLoading}
+                onOverride={handleOverride}
+              />
             )}
 
             {/* Follow-up scoring panel */}
@@ -688,8 +629,8 @@ export function HostSessionPage() {
       />
       <ConfirmDialog
         open={showNextConfirmation}
-        title="Skip answer review?"
-        message="You haven't approved or rejected any answers for this question yet. Continue to the next question anyway?"
+        title="Answers checked?"
+        message="You haven't changed any results for this question. Continue to the next one?"
         confirmLabel="Next question"
         onConfirm={() => {
           setShowNextConfirmation(false)

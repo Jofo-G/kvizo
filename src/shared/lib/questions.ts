@@ -18,9 +18,14 @@ export function visibleDuelists(duel: DuelState | null, spinning: boolean): stri
   return spinning ? ids.map((id) => (id === duel?.spin?.winner_id ? '' : id)) : ids
 }
 
-export function formatPoints(points: number): string {
+/** 2 → +2, -1 → −1, 0 → 0 */
+export function formatSigned(points: number): string {
   const sign = points > 0 ? '+' : points < 0 ? '−' : ''
-  return `${sign}${Math.abs(points)} ${Math.abs(points) === 1 ? 'point' : 'points'}`
+  return `${sign}${Math.abs(points)}`
+}
+
+export function formatPoints(points: number): string {
+  return `${formatSigned(points)} ${Math.abs(points) === 1 ? 'point' : 'points'}`
 }
 
 /** Duel state for the current question, ignoring leftovers from an earlier duel */
