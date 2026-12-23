@@ -58,12 +58,14 @@ Scoring happens only in Postgres; never compute or write scores from the client.
 | `MULTIPLE_CHOICE`, `OPEN` | yes | `default_points`, or minus `negative_points` when wrong |
 | `PROGRESSIVE_HINTS` | yes, once | points of the hint showing at submission |
 | `FOLLOW_UP`, `SPECIAL` | no | host awards manually |
-| `DUEL` | only the two duelists | points the host sets live, for each correct answer; 0 when wrong |
+| `DUEL` | only the two duelists | stake of 1-3, awarded by `close_duel` from both answers together |
 | `PAUSE` | no | none (break screen) |
 
 `current_hint_index` 0 means no hint shown yet; hint positions start at 1.
 
-**Duels** keep their live state in `quiz_sessions.duel_state` (duelists, points, current wheel spin). It is only valid when its `question_id` is the current question, so read it through `getDuel()`. The host's client decides the spin result up front and saves it; every client then animates its own wheel to that result, and `useDuelSpin` keeps the winner hidden until the wheel stops.
+**Duel rules:** the first duelist is the attacker, the second the defender. The attacker stakes 1-3 points, the defender picks question A, B or C (`duel_questions`, members only), the host reads it out and opens answers. Attacker correct: attacker +stake, defender −stake. Both wrong: both −stake. Only the defender correct: attacker −stake, defender 0. A missing answer counts as wrong. Before answers open, a duelist may play their Joker (`session_players.joker_used`, once per session) to swap to a random unused question of that duel. Points are settled only when the host closes the duel, and re-settled for both players on an override.
+
+**Duels** keep their live state in `quiz_sessions.duel_state` (duelists, stake, question, current wheel spin). It is only valid when its `question_id` is the current question, so read it through `getDuel()`. The host's client decides the spin result up front and saves it; every client then animates its own wheel to that result, and `useDuelSpin` keeps the winner hidden until the wheel stops.
 
 **Adding a question type** touches the `questions_type_check` constraint (new migration), `QuestionType`, the quiz editor and `BulkAddPanel`, import validation in `QuizEditorPage`, `PlayerQuestionView`, and `HostSessionPage`. The "does this type accept answers" check lives in `opensOnStart()` (`src/shared/lib/questions.ts`) for the host, but is still repeated inline as `!== 'FOLLOW_UP' && ...` in the editor, `quizApi.ts` and `PlayerQuestionView`; search for it.
 
@@ -71,8 +73,8 @@ Scoring happens only in Postgres; never compute or write scores from the client.
 
 ## Database changes
 
-- Add a new numbered file (`018_...sql`); don't edit old migrations. There is no Supabase CLI config here, so migrations are not applied automatically: tell the user when one needs to be run.
-- To change a function, start from its **latest** definition. `submit_answer` is redefined in 001, 013, 014 and 017, `override_answer` in 001, 013 and 017; copying an older one silently drops features.
+- Add a new numbered file (`019_...sql`); don't edit old migrations. There is no Supabase CLI config here, so migrations are not applied automatically: tell the user when one needs to be run.
+- To change a function, start from its **latest** definition. `submit_answer` is redefined in 001, 013, 014, 017 and 018, `override_answer` in 001, 013, 017 and 018, `replace_quiz_from_export` in 010, 013 and 018; copying an older one silently drops features.
 - New tables need both RLS policies and explicit grants. RPCs used by players or public pages need `grant execute ... to anon`.
 - `SECURITY DEFINER` functions bypass RLS, so each must do its own check (`is_quiz_member`, `is_admin` or the player token).
 - Never expose correct answers to players: they read options from the `question_options_safe` view, not `question_options`.
@@ -93,7 +95,7 @@ Scoring happens only in Postgres; never compute or write scores from the client.
 Found by reading the code, not yet fixed. Check before relying on these areas, and remove entries once fixed.
 
 - `PlayerSessionView` calls a `leave_session` RPC that no migration defines. The Supabase error is ignored, so "Change player" clears localStorage but may leave the old player in the session.
-- Accepted answers are stored with punctuation stripped (`normalizeAnswer`), but `submit_answer` does not strip it from the player's text, so "St. Louis" won't match.
+- Accepted answers are stored with punctuation stripped (`normalizeAnswer`), but `submit_answer` does not strip it from the player's text, so "St. Louis" won't match. Duels are not affected: they use `normalize_answer()` on both sides.
 - Answering a progressive question before any hint scores 0, although the UI promises maximum points: no hint row has position 0.
 - The UI says a progressive answer can be updated after the next hint, but `submit_answer` rejects a second submission.
 - `001_initial_schema.sql` grants on `question_options_safe` before creating the view, so it fails on an empty database as written.

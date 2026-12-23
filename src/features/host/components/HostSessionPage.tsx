@@ -11,7 +11,7 @@ import {
 import { useHostSession } from '../hooks/useHostSession'
 import { DuelPanel } from './DuelPanel'
 import { supabase } from '@/supabase/client'
-import { getDuel, opensOnStart } from '@/shared/lib/questions'
+import { formatPoints, getDuel, opensOnStart } from '@/shared/lib/questions'
 import type { Answer, Question } from '@/shared/types'
 import { QRCodeSVG } from 'qrcode.react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -185,7 +185,12 @@ export function HostSessionPage() {
   const isSpecial = currentQuestion?.type === 'SPECIAL'
   const isDuel = currentQuestion?.type === 'DUEL'
   // Duelists are still being chosen; answers have never been open yet
-  const isDuelSetup = isDuel && getDuel(session)?.points == null
+  const isDuelSetup = isDuel && !getDuel(session)?.started
+
+  async function handleCloseAnswers() {
+    await closeAnswers(isDuel)
+    if (isDuel) await queryClient.invalidateQueries({ queryKey: ['answers', sessionId, session?.current_question_id] })
+  }
 
   function goToNextQuestion() {
     const next = questions![currentIdx + 1]
@@ -326,7 +331,7 @@ export function HostSessionPage() {
                     </p>
                   )}
                   <p className="text-sm text-[#9d8a5e] mt-1">
-                    Answers received: {currentAnswers?.length ?? 0} / {isDuel ? 2 : players.length}
+                    Answers received: {(isDuel ? currentAnswers?.filter((a) => a.answer_text !== null) : currentAnswers)?.length ?? 0} / {isDuel ? 2 : players.length}
                   </p>
                 </div>
 
@@ -340,7 +345,7 @@ export function HostSessionPage() {
                     <p className="text-center text-sm text-[#9d8a5e]">All hints revealed</p>
                   )}
                   {session.accepting_answers && !isFollowUp && !isPause && !isSpecial && (
-                    <Button variant="secondary" size="lg" onClick={closeAnswers}>
+                    <Button variant="secondary" size="lg" onClick={handleCloseAnswers}>
                       CLOSE ANSWERS
                     </Button>
                   )}
@@ -437,6 +442,9 @@ export function HostSessionPage() {
                             <p className="text-sm text-[#9d8a5e] mt-0.5">
                               {a.answer_text || (selectedOption ? `${String.fromCharCode(65 + optionIndex)}. ${selectedOption.text}` : a.selected_option_id ? 'Option selected' : '—')}
                             </p>
+                            {isDuel && (
+                              <p className="mt-0.5 text-sm font-bold text-[#c8a84b]">{formatPoints(a.points_awarded)}</p>
+                            )}
                             {!isDuel && a.hint_index_at_submission != null && (
                               <p className="text-xs text-[#6b5e42] mt-0.5">
                                 Answered {a.hint_index_at_submission === 0 ? 'before hints' : `after hint ${a.hint_index_at_submission}`}
@@ -454,7 +462,7 @@ export function HostSessionPage() {
                                 : 'bg-[#10131e] text-[#9d8a5e] border border-[#7a5c1c] hover:bg-green-800 hover:text-green-300 hover:border-green-700'
                             }`}
                           >
-                            {overrideLoading[a.id] === 'approve' ? '…' : `✓ ${effective === true ? `${a.points_awarded}pts` : 'Approve'}`}
+                            {overrideLoading[a.id] === 'approve' ? '…' : `✓ ${effective === true ? (isDuel ? 'Correct' : `${a.points_awarded}pts`) : 'Approve'}`}
                           </button>
                           <button
                             onClick={() => handleOverride(a, false)}
@@ -671,6 +679,8 @@ export function HostSessionPage() {
         message="Players will no longer be able to answer this session."
         confirmLabel="Finish session"
         onConfirm={async () => {
+          // Closing first makes sure a duel still in progress gets scored
+          if (isDuel && session.accepting_answers) await closeAnswers(true)
           await finishSession()
           setShowFinishConfirmation(false)
         }}

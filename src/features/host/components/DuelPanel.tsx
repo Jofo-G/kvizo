@@ -1,12 +1,15 @@
 import { Button } from '@/shared/components/Button'
 import { Card } from '@/shared/components/Card'
+import { DuelChoice } from '@/shared/components/DuelChoice'
 import { DuelVersus } from '@/shared/components/DuelVersus'
 import { DuelWheel } from '@/shared/components/DuelWheel'
 import { useDuelSpin } from '@/shared/hooks/useDuelSpin'
-import { getDuel } from '@/shared/lib/questions'
+import { duelLetter, getDuel, visibleDuelists } from '@/shared/lib/questions'
 import type { DuelSpin, DuelState, QuizSession, SessionPlayer } from '@/shared/types'
-import { RotateCcw } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { Dices, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
+import { fetchDuelQuestions } from '../../quizzes/api/quizApi'
 
 /** Decide a spin's result now, so every client's wheel lands on the same player */
 function createSpin(candidates: SessionPlayer[]): DuelSpin {
@@ -23,7 +26,7 @@ interface Props {
   session: QuizSession
   players: SessionPlayer[]
   onUpdate: (duel: DuelState) => Promise<void>
-  onStart: (duel: DuelState) => Promise<void>
+  onStart: (variant: number) => Promise<void>
 }
 
 export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
@@ -31,21 +34,29 @@ export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
     question_id: session.current_question_id!,
     duelist_ids: [],
     points: null,
+    variant: null,
+    used_variants: [],
+    started: false,
     spin: null,
   }
   const spinning = useDuelSpin(duel.spin)
-  const [pointsInput, setPointsInput] = useState('1')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const started = duel.points !== null
+  const { data: duelQuestions } = useQuery({
+    queryKey: ['duel_questions', duel.question_id],
+    queryFn: () => fetchDuelQuestions(duel.question_id),
+  })
+  const chosenQuestion = duelQuestions?.find((q) => q.position === duel.variant)
+
+  const jokerHolders = players.filter((p) => duel.duelist_ids.includes(p.id) && !p.joker_used)
+  const started = duel.started
   const ready = duel.duelist_ids.length === 2 && !spinning
   const candidates = players
     .filter((p) => !duel.duelist_ids.includes(p.id))
     .sort((a, b) => a.display_name.localeCompare(b.display_name))
-  const visibleIds = spinning ? duel.duelist_ids.slice(0, -1) : duel.duelist_ids
-  const points = Number(pointsInput)
-  const validPoints = Number.isInteger(points) && points > 0
+  const visibleIds = visibleDuelists(duel, spinning)
+  const nextRole = duel.duelist_ids.length === 0 ? 'attacker' : 'defender'
 
   async function run(action: () => Promise<void>) {
     setError('')
@@ -70,15 +81,30 @@ export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
     )
   }
 
+  // A re-roll always lands on someone new, so it needs a player outside the duel
+  function reroll(slot: number) {
+    const spin = createSpin(candidates)
+    return run(() =>
+      onUpdate({
+        ...duel,
+        duelist_ids: duel.duelist_ids.map((id, i) => (i === slot ? spin.winner_id : id)),
+        points: null,
+        variant: null,
+        used_variants: [],
+        spin,
+      }),
+    )
+  }
+
   return (
     <Card>
       <h3 className="mb-4 text-lg font-semibold text-[#c8a84b]" style={{ fontFamily: 'Cinzel, serif' }}>
-        ⚔ Duel{started && ` — ${duel.points} ${duel.points === 1 ? 'point' : 'points'}`}
+        ⚔ Duel{duel.points && ` — ${duel.points} ${duel.points === 1 ? 'point' : 'points'}`}
       </h3>
       <div className="flex flex-col gap-5">
         <DuelVersus duelistIds={visibleIds} players={players} />
 
-        {!started && duel.spin && (
+        {!duel.points && duel.spin && (
           <DuelWheel spin={duel.spin} players={players} spinning={spinning} />
         )}
 
@@ -89,10 +115,10 @@ export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
         {!started && players.length >= 2 && duel.duelist_ids.length < 2 && !spinning && (
           <>
             <Button size="lg" className="w-full" disabled={busy} onClick={spinWheel}>
-              Spin for duelist {duel.duelist_ids.length + 1}
+              Spin for the {nextRole}
             </Button>
             <div>
-              <p className="mb-2 text-center text-sm text-[#9d8a5e]">or pick a player</p>
+              <p className="mb-2 text-center text-sm text-[#9d8a5e]">or pick the {nextRole}</p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {candidates.map((p) => (
                   <button
@@ -109,26 +135,70 @@ export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
           </>
         )}
 
-        {!started && ready && (
+        {!started && ready && !duel.points && (
           <div className="flex flex-col gap-3">
-            <label className="flex items-center justify-center gap-3 text-sm text-[#9d8a5e]">
-              Points for a correct answer
-              <input
-                type="number"
-                min={1}
-                value={pointsInput}
-                onChange={(e) => setPointsInput(e.target.value)}
-                className="w-20 rounded border border-[#7a5c1c] bg-[#080a10] px-2 py-2 text-center text-lg text-[#e8d5a0] outline-none transition-colors focus:border-[#c8a84b]"
-              />
-            </label>
-            <Button
-              size="lg"
-              className="w-full"
-              disabled={busy || !validPoints}
-              onClick={() => run(() => onStart({ ...duel, points }))}
-            >
-              Start duel
-            </Button>
+            <p className="text-center text-sm text-[#9d8a5e]">
+              The attacker is choosing the points on their phone. You can also choose here.
+            </p>
+            <DuelChoice label={String} disabled={busy} onChoose={(points) => run(() => onUpdate({ ...duel, points }))} />
+          </div>
+        )}
+
+        {!started && ready && duel.points && !duel.variant && (
+          <div className="flex flex-col gap-3">
+            <p className="text-center text-sm text-[#9d8a5e]">
+              The defender is picking a question on their phone. You can also pick here.
+            </p>
+            <DuelChoice label={duelLetter} disabled={busy} onChoose={(variant) => run(() => onUpdate({ ...duel, variant }))} />
+          </div>
+        )}
+
+        {duel.variant && (
+          <div className="rounded border border-[#7a5c1c] bg-[#0c0f18] px-4 py-3">
+            <p className="text-xs uppercase tracking-wider text-[#9d8a5e]">Question {duelLetter(duel.variant)}</p>
+            <p className="mt-1 text-xl font-bold text-[#e8d5a0]">
+              {chosenQuestion?.text || 'No text saved for this question'}
+            </p>
+            {!!chosenQuestion?.accepted_answers.length && (
+              <p className="mt-2 text-sm text-[#9d8a5e]">Answer: {chosenQuestion.accepted_answers.join(' / ')}</p>
+            )}
+          </div>
+        )}
+
+        {duel.used_variants.length > 0 && (
+          <p className="text-center font-bold text-[#9f69e0]">🃏 Joker played — new question!</p>
+        )}
+
+        {!started && duel.variant && jokerHolders.length > 0 && duel.used_variants.length < 2 && (
+          <p className="text-center text-sm text-[#9d8a5e]">
+            Joker still available: {jokerHolders.map((p) => p.display_name).join(', ')}
+          </p>
+        )}
+
+        {!started && duel.variant && (
+          <Button
+            size="lg"
+            className="w-full"
+            disabled={busy}
+            onClick={() => run(() => onStart(duel.variant!))}
+          >
+            Open answers
+          </Button>
+        )}
+
+        {!started && duel.duelist_ids.length > 0 && !spinning && candidates.length > 0 && (
+          <div className="flex gap-3">
+            {duel.duelist_ids.map((id, slot) => (
+              <Button
+                key={id}
+                variant="secondary"
+                className="flex-1 gap-2"
+                disabled={busy}
+                onClick={() => reroll(slot)}
+              >
+                <Dices className="h-4 w-4 shrink-0" /> Re-roll {slot === 0 ? 'attacker' : 'defender'}
+              </Button>
+            ))}
           </div>
         )}
 
@@ -137,7 +207,7 @@ export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
             variant="ghost"
             className="gap-2 self-center"
             disabled={busy}
-            onClick={() => run(() => onUpdate({ ...duel, duelist_ids: [], spin: null }))}
+            onClick={() => run(() => onUpdate({ ...duel, duelist_ids: [], points: null, variant: null, used_variants: [], spin: null }))}
           >
             <RotateCcw className="h-4 w-4" /> Choose again
           </Button>

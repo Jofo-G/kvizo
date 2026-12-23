@@ -287,7 +287,7 @@ export function BulkAddPanel({ quizId, nextPosition }: Props) {
 
           {type === 'DUEL' && (
             <p className="text-xs text-[#4b9de0] rounded border border-[#4b9de0]/30 bg-[#0a121c] px-3 py-2">
-              ⚔ Duel questions are answered by two players — host picks them and sets the points during the session.
+              ⚔ Duel — two players face off over one of three questions. Fill in questions A, B and C after creating.
             </p>
           )}
 

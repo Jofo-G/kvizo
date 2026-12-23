@@ -5,8 +5,28 @@ export function opensOnStart(type: QuestionType): boolean {
   return type === 'MULTIPLE_CHOICE' || type === 'OPEN' || type === 'PROGRESSIVE_HINTS'
 }
 
+export const DUEL_CHOICES = [1, 2, 3] as const
+
+/** 1-3 → A-C */
+export function duelLetter(variant: number): string {
+  return String.fromCharCode(64 + variant)
+}
+
+/** Attacker and defender IDs, with the one the wheel is still deciding left blank */
+export function visibleDuelists(duel: DuelState | null, spinning: boolean): string[] {
+  const ids = duel?.duelist_ids ?? []
+  return spinning ? ids.map((id) => (id === duel?.spin?.winner_id ? '' : id)) : ids
+}
+
+export function formatPoints(points: number): string {
+  const sign = points > 0 ? '+' : points < 0 ? '−' : ''
+  return `${sign}${Math.abs(points)} ${Math.abs(points) === 1 ? 'point' : 'points'}`
+}
+
 /** Duel state for the current question, ignoring leftovers from an earlier duel */
 export function getDuel(session: QuizSession): DuelState | null {
   const duel = session.duel_state
-  return duel && duel.question_id === session.current_question_id ? duel : null
+  if (!duel || duel.question_id !== session.current_question_id) return null
+  // Duels begun before Jokers existed have no used_variants
+  return { ...duel, used_variants: duel.used_variants ?? [] }
 }

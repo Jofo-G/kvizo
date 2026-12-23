@@ -1,5 +1,6 @@
 import { Card } from '@/shared/components/Card'
 import { LoadingSpinner } from '@/shared/components/LoadingSpinner'
+import { formatPoints } from '@/shared/lib/questions'
 import { formatDate } from '@/shared/lib/utils'
 import {
     fetchAnswersForSession,
@@ -118,7 +119,9 @@ export function SessionResultsPage() {
                               : ''}
                           </span>
                           <span className={a.is_correct ? 'text-green-400' : 'text-red-400'}>
-                            {a.is_correct ? `✓ ${a.points_awarded}pts` : '✕'}
+                            {q.type === 'DUEL'
+                              ? `${a.is_correct ? '✓' : '✕'} ${formatPoints(a.points_awarded)}`
+                              : a.is_correct ? `✓ ${a.points_awarded}pts` : '✕'}
                           </span>
                         </div>
                       )

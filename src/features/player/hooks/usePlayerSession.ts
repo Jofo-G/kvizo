@@ -6,7 +6,7 @@ import {
     PLAYER_TOKEN_KEY,
 } from '@/shared/types'
 import { fetchSession, fetchSessionPlayers } from '../../quizzes/api/quizApi'
-import { subscribeToSession } from '../../sessions/api/realtimeApi'
+import { broadcastEvent, subscribeToSession } from '../../sessions/api/realtimeApi'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { useEffect, useRef, useState } from 'react'
 
@@ -125,6 +125,35 @@ export function usePlayerSession(sessionId: string) {
     await reload()
   }
 
+  /** Attacker: the stake. Defender: the question (1-3 = A-C). */
+  async function chooseInDuel(value: number) {
+    const stored = storedRef.current
+    if (!stored) throw new Error('Not joined')
+
+    const { error } = await supabase.rpc('choose_in_duel', {
+      p_session_player_id: stored.sessionPlayerId,
+      p_player_token: stored.playerToken,
+      p_value: value,
+    })
+    if (error) throw error
+    await broadcastEvent(sessionId, { type: 'DUEL_UPDATED' })
+    await reload()
+  }
+
+  /** Swap the duel question for a new one; once per session */
+  async function playJoker() {
+    const stored = storedRef.current
+    if (!stored) throw new Error('Not joined')
+
+    const { error } = await supabase.rpc('use_joker', {
+      p_session_player_id: stored.sessionPlayerId,
+      p_player_token: stored.playerToken,
+    })
+    if (error) throw error
+    await broadcastEvent(sessionId, { type: 'DUEL_UPDATED' })
+    await reload()
+  }
+
   const isJoined = !!storedRef.current && !!myPlayer
 
   return {
@@ -136,6 +165,8 @@ export function usePlayerSession(sessionId: string) {
     submitResult,
     joinSession,
     submitAnswer,
+    chooseInDuel,
+    playJoker,
     storedRef,
   }
 }

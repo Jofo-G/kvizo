@@ -5,22 +5,23 @@ interface Props {
   players: SessionPlayer[]
 }
 
-/** "A vs B" header; empty places show a question mark */
+/** Attacker vs defender; empty places show a question mark */
 export function DuelVersus({ duelistIds, players }: Props) {
   return (
     <div className="flex items-start justify-center gap-4">
-      <Duelist player={players.find((p) => p.id === duelistIds[0])} />
-      <span className="mt-6 text-2xl font-black text-[#f0c040]" style={{ fontFamily: 'Cinzel, serif' }}>
+      <Duelist role="Attacker" player={players.find((p) => p.id === duelistIds[0])} />
+      <span className="mt-12 text-2xl font-black text-[#f0c040]" style={{ fontFamily: 'Cinzel, serif' }}>
         VS
       </span>
-      <Duelist player={players.find((p) => p.id === duelistIds[1])} />
+      <Duelist role="Defender" player={players.find((p) => p.id === duelistIds[1])} />
     </div>
   )
 }
 
-function Duelist({ player }: { player: SessionPlayer | undefined }) {
+function Duelist({ role, player }: { role: string; player: SessionPlayer | undefined }) {
   return (
     <div className="flex w-28 min-w-0 flex-col items-center gap-2">
+      <span className="text-xs uppercase tracking-wider text-[#9d8a5e]">{role}</span>
       {player?.avatar_url ? (
         <img
           src={player.avatar_url}

@@ -1,6 +1,6 @@
 import { supabase } from '@/supabase/client'
 import type { DuelState, QuizSession, SessionPlayer } from '@/shared/types'
-import { fetchSession, fetchSessionPlayers, updateSession } from '../../quizzes/api/quizApi'
+import { closeDuel, fetchSession, fetchSessionPlayers, startDuel as openDuel, updateSession } from '../../quizzes/api/quizApi'
 import { broadcastEvent, subscribeToSession } from '../../sessions/api/realtimeApi'
 import { useEffect, useRef, useState } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -92,20 +92,22 @@ export function useHostSession(sessionId: string) {
     await reload()
   }
 
-  /** Lock in the duelists and points, and open answers for the two of them */
-  async function startDuel(duel: DuelState) {
-    await updateSession(sessionId, {
-      duel_state: duel,
-      current_question_started_at: new Date().toISOString(),
-      accepting_answers: true,
-    })
-    await broadcastEvent(sessionId, { type: 'DUEL_UPDATED' })
-    await reload()
+  /** Open answers for the two duelists on the given question (1-3 = A-C) */
+  async function startDuel(variant: number) {
+    try {
+      await openDuel(sessionId, variant)
+      await broadcastEvent(sessionId, { type: 'DUEL_UPDATED' })
+    } finally {
+      // Also on failure: a Joker may have changed the question
+      await reload()
+    }
   }
 
-  async function closeAnswers() {
+  async function closeAnswers(isDuel = false) {
     if (!session) return
-    await updateSession(sessionId, { accepting_answers: false })
+    // A duel is scored as a whole once both answers are in
+    if (isDuel) await closeDuel(sessionId)
+    else await updateSession(sessionId, { accepting_answers: false })
     await broadcastEvent(sessionId, {
       type: 'QUESTION_CLOSED',
       questionId: session.current_question_id,

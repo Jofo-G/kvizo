@@ -79,6 +79,13 @@ export interface QuestionHint {
   points: number
 }
 
+/** One of a duel's A / B / C questions. Members only, never sent to players. */
+export interface DuelQuestion {
+  position: number
+  text: string
+  accepted_answers: string[]
+}
+
 /** Portable, ID-free representation used for quiz JSON import/export. */
 export interface QuizExport {
   version: 1
@@ -97,6 +104,8 @@ export interface QuizExportQuestion {
   options: Array<Pick<QuestionOption, 'position' | 'text' | 'is_correct'>>
   accepted_answers: string[]
   hints: Array<Pick<QuestionHint, 'position' | 'text' | 'points'>>
+  /** DUEL only */
+  duel_questions?: DuelQuestion[]
 }
 
 /** One wheel spin. The winner is decided up front so every client lands on it. */
@@ -113,10 +122,16 @@ export interface DuelSpin {
 /** Live state of a DUEL question; only valid while question_id is the current question */
 export interface DuelState {
   question_id: string
-  /** Session player IDs, at most two, in the order they were picked */
+  /** Session player IDs, at most two: the attacker, then the defender */
   duelist_ids: string[]
-  /** null until the host starts the duel */
+  /** Stake of 1-3, chosen by the attacker */
   points: number | null
+  /** Question 1-3 (A-C), chosen by the defender */
+  variant: number | null
+  /** Questions swapped away by Jokers in this duel */
+  used_variants: number[]
+  /** Whether the host has opened answers */
+  started: boolean
   spin: DuelSpin | null
 }
 
@@ -164,6 +179,8 @@ export interface SessionPlayer {
   score: number
   /** Cumulative ad-hoc adjustments (FOLLOW_UP/SPECIAL scoring + host points panel) */
   bonus_points: number
+  /** Each player has one Joker per session */
+  joker_used: boolean
   joined_at: string
   avatar_url: string | null
 }

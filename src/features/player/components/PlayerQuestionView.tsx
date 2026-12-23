@@ -5,7 +5,7 @@ import type { QuizSession, QuestionOptionSafe, SessionPlayer } from '@/shared/ty
 import { PLAYER_SESSION_KEY, PLAYER_TOKEN_KEY } from '@/shared/types'
 import { supabase } from '@/supabase/client'
 import { useQuery } from '@tanstack/react-query'
-import { getDuel } from '@/shared/lib/questions'
+import { formatPoints, getDuel } from '@/shared/lib/questions'
 import { useEffect, useState } from 'react'
 import { PlayerDuelView } from './PlayerDuelView'
 
@@ -14,11 +14,13 @@ interface Props {
   players: SessionPlayer[]
   myPlayer: SessionPlayer
   submitAnswer: (params: { questionId: string; answerText?: string; selectedOptionId?: string }) => Promise<void>
+  chooseInDuel: (value: number) => Promise<void>
+  playJoker: () => Promise<void>
   questionNumber: number
   totalQuestions: number
 }
 
-export function PlayerQuestionView({ session, players, myPlayer, submitAnswer, questionNumber, totalQuestions }: Props) {
+export function PlayerQuestionView({ session, players, myPlayer, submitAnswer, chooseInDuel, playJoker, questionNumber, totalQuestions }: Props) {
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null)
   const [openText, setOpenText] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -175,11 +177,11 @@ export function PlayerQuestionView({ session, players, myPlayer, submitAnswer, q
 
   const isDuel = question.type === 'DUEL'
   const duel = getDuel(session)
-  const duelStarted = duel?.points != null
+  const duelStarted = duel?.started ?? false
   // Only the duelists answer a duel, and only once the host has started it
   const canAnswer =
     question.type !== 'FOLLOW_UP' && question.type !== 'PAUSE' && question.type !== 'SPECIAL' &&
-    (!isDuel || (duelStarted && duel.duelist_ids.includes(myPlayer.id)))
+    (!isDuel || (duelStarted && !!duel?.duelist_ids.includes(myPlayer.id)))
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden">
@@ -261,6 +263,8 @@ export function PlayerQuestionView({ session, players, myPlayer, submitAnswer, q
               session={session}
               players={players}
               myPlayer={myPlayer}
+              onChoose={chooseInDuel}
+              onJoker={playJoker}
             />
           )}
 
@@ -292,7 +296,14 @@ export function PlayerQuestionView({ session, players, myPlayer, submitAnswer, q
                 ? 'bg-green-950/40 border-green-700/60'
                 : 'bg-[#1a0e00] border-[#c8a84b]/40'
             }`}>
-              {myAnswer?.is_correct === true ? (
+              {isDuel && myAnswer ? (
+                <p
+                  className={`text-xl font-bold ${myAnswer.is_correct ? 'text-green-400' : 'text-[#c8a84b]'}`}
+                  style={{ fontFamily: 'Cinzel, serif' }}
+                >
+                  {myAnswer.is_correct ? '✔ Correct' : '✕ Wrong'} · {formatPoints(myAnswer.points_awarded)}
+                </p>
+              ) : myAnswer?.is_correct === true ? (
                 <>
                   <p className="text-xl font-bold text-green-400" style={{ fontFamily: 'Cinzel, serif' }}>
                     ✔ Correct! +{myAnswer.points_awarded} points

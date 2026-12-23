@@ -3,7 +3,7 @@ import { Card } from '@/shared/components/Card'
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
 import { Input } from '@/shared/components/Input'
 import { LoadingSpinner } from '@/shared/components/LoadingSpinner'
-import type { Question, QuestionType, QuizExportQuestion } from '@/shared/types'
+import type { DuelQuestion, Question, QuestionType, QuizExportQuestion } from '@/shared/types'
 import {
     createQuestion,
     deleteQuestion,
@@ -455,7 +455,11 @@ function parseQuestion(value: unknown, index: number): QuizExportQuestion {
   const hints = parseItems<QuizExportQuestion['hints'][number]>(value.hints, index, 'hint', (hint) =>
     isRecord(hint) && isPositiveInteger(hint.position) && typeof hint.text === 'string' && isPositiveInteger(hint.points),
   )
-  return { type: value.type as QuestionType, text: value.text, default_points: value.default_points, negative_points: negativePoints, options, accepted_answers: acceptedAnswers, hints }
+  const duelQuestions = value.duel_questions === undefined ? undefined : parseItems<DuelQuestion>(value.duel_questions, index, 'duel question', (item) =>
+    isRecord(item) && isPositiveInteger(item.position) && item.position <= 3 && typeof item.text === 'string' &&
+    Array.isArray(item.accepted_answers) && item.accepted_answers.every((answer) => typeof answer === 'string'),
+  )
+  return { type: value.type as QuestionType, text: value.text, default_points: value.default_points, negative_points: negativePoints, options, accepted_answers: acceptedAnswers, hints, ...(duelQuestions && { duel_questions: duelQuestions }) }
 }
 
 function parseItems<T>(value: unknown, questionIndex: number, label: string, isValid: (item: unknown) => boolean): T[] {

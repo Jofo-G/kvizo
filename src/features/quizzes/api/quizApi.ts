@@ -1,5 +1,5 @@
 import { supabase } from '@/supabase/client'
-import type { AcceptedAnswer, Answer, FeaturedSession, Question, QuestionHint, QuestionOption, Quiz, QuizExport, QuizExportQuestion, QuizOwnerCandidate, QuizSession, SessionPlayer } from '@/shared/types'
+import type { AcceptedAnswer, Answer, DuelQuestion, FeaturedSession, Question, QuestionHint, QuestionOption, Quiz, QuizExport, QuizExportQuestion, QuizOwnerCandidate, QuizSession, SessionPlayer } from '@/shared/types'
 
 // ── Quizzes ────────────────────────────────────────────────
 
@@ -104,12 +104,13 @@ export async function deleteQuestion(questionId: string): Promise<void> {
 export async function exportQuiz(quiz: Quiz, questions: Question[]): Promise<QuizExport> {
   const exportedQuestions = await Promise.all(
     questions.map(async (question) => {
-      const [options, acceptedAnswers, hints] = await Promise.all([
+      const [options, acceptedAnswers, hints, duelQuestions] = await Promise.all([
         question.type === 'MULTIPLE_CHOICE' ? fetchOptions(question.id) : Promise.resolve([]),
-        question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS' || question.type === 'DUEL'
+        question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS'
           ? fetchAcceptedAnswers(question.id)
           : Promise.resolve([]),
         question.type === 'PROGRESSIVE_HINTS' ? fetchHints(question.id) : Promise.resolve([]),
+        question.type === 'DUEL' ? fetchDuelQuestions(question.id) : Promise.resolve(undefined),
       ])
 
       return {
@@ -120,6 +121,7 @@ export async function exportQuiz(quiz: Quiz, questions: Question[]): Promise<Qui
         options: options.map(({ position, text, is_correct }) => ({ position, text, is_correct })),
         accepted_answers: acceptedAnswers.map(({ answer }) => answer),
         hints: hints.map(({ position, text, points }) => ({ position, text, points })),
+        ...(duelQuestions && { duel_questions: duelQuestions }),
       } satisfies QuizExportQuestion
     }),
   )
@@ -298,6 +300,37 @@ export async function upsertHints(
   if (error) throw error
 }
 
+// ── Duel questions (A / B / C) ─────────────────────────────
+
+export async function fetchDuelQuestions(questionId: string): Promise<DuelQuestion[]> {
+  const { data, error } = await supabase
+    .from('duel_questions')
+    .select('position, text, accepted_answers')
+    .eq('question_id', questionId)
+    .order('position')
+  if (error) throw error
+  return data as DuelQuestion[]
+}
+
+export async function upsertDuelQuestions(questionId: string, items: DuelQuestion[]): Promise<void> {
+  const { error } = await supabase
+    .from('duel_questions')
+    .upsert(items.map((item) => ({ ...item, question_id: questionId })), { onConflict: 'question_id,position' })
+  if (error) throw error
+}
+
+/** Opens answers; fails if a Joker has just changed the question */
+export async function startDuel(sessionId: string, variant: number): Promise<void> {
+  const { error } = await supabase.rpc('start_duel', { p_session_id: sessionId, p_variant: variant })
+  if (error) throw error
+}
+
+/** Closes answers and awards the points for the session's current duel */
+export async function closeDuel(sessionId: string): Promise<void> {
+  const { error } = await supabase.rpc('close_duel', { p_session_id: sessionId })
+  if (error) throw error
+}
+
 // ── Sessions ───────────────────────────────────────────────
 
 export async function fetchSession(sessionId: string): Promise<QuizSession> {
@@ -391,6 +424,7 @@ export async function fetchSessionPlayers(sessionId: string): Promise<SessionPla
     display_name: p.display_name,
     score: p.score,
     bonus_points: p.bonus_points ?? 0,
+    joker_used: p.joker_used ?? false,
     joined_at: p.joined_at,
     avatar_url: p.player_profiles?.avatar_url ?? null,
   })) as SessionPlayer[]
