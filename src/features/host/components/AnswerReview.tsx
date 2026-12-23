@@ -8,7 +8,7 @@ interface Props {
   answers: Answer[]
   players: SessionPlayer[]
   options: QuestionOption[]
-  /** Answers are still open: show them as they come in, without points or buttons */
+  /** Answers are still open: show them as they come in, without revealing the result */
   live: boolean
   /** Results the host just set that the server has not confirmed yet */
   overrides: Record<string, boolean>
@@ -44,9 +44,11 @@ export function AnswerReview({ question, answers, players, options, live, overri
         <h3 className="text-lg font-semibold text-[#c8a84b]" style={{ fontFamily: 'Cinzel, serif' }}>
           Answers
         </h3>
-        <p className="text-sm text-[#9d8a5e]">
-          {correctCount} correct · {wrongCount} wrong
-        </p>
+        {!live && (
+          <p className="text-sm text-[#9d8a5e]">
+            {correctCount} correct · {wrongCount} wrong
+          </p>
+        )}
       </div>
       <ul className="flex flex-col gap-2">
         {rows.map(({ answer, correct }, i) => {
@@ -57,7 +59,7 @@ export function AnswerReview({ question, answers, players, options, live, overri
             <li
               key={answer.id}
               className={`flex items-center gap-3 rounded border-l-4 bg-[#0c0f18] py-2 pl-3 pr-2 transition-colors ${
-                correct === true ? 'border-green-600' : correct === false ? 'border-red-800' : 'border-[#7a5c1c]'
+                live || correct === null ? 'border-[#7a5c1c]' : correct ? 'border-green-600' : 'border-red-800'
               }`}
             >
               <span className="w-5 shrink-0 text-center text-sm font-bold tabular-nums text-[#6b5e42]">{i + 1}</span>
