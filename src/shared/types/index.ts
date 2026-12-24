@@ -179,8 +179,6 @@ export interface SessionPlayer {
   score: number
   /** Cumulative ad-hoc adjustments (FOLLOW_UP/SPECIAL scoring + host points panel) */
   bonus_points: number
-  /** Each player can go high-stakes once per session */
-  high_stakes_used: boolean
   joined_at: string
   avatar_url: string | null
 }

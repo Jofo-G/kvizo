@@ -47,7 +47,7 @@ export function PlayerDuelView({ session, players, myPlayer, onChoose, onHighSta
 
   const canGoHighStakes =
     !!duel?.points && !duel.started && !duel.high_stakes &&
-    visibleIds[0] === myPlayer.id && !myPlayer.high_stakes_used
+    visibleIds[0] === myPlayer.id
   const highStakesPoints = duel ? attackerStake({ ...duel, high_stakes: true }) : 0
 
   async function run(action: () => Promise<void>) {
@@ -84,7 +84,7 @@ export function PlayerDuelView({ session, players, myPlayer, onChoose, onHighSta
       <ConfirmDialog
         open={confirmingHighStakes && canGoHighStakes}
         title="Go High-stakes?"
-        message={`You face the quiz master instead of the defender. Answer right and you win ${highStakesPoints} points, answer wrong and you lose ${highStakesPoints}. You can do this once per quiz, and there is no going back.`}
+        message={`You face the quiz master instead of the defender. Answer right and you win ${highStakesPoints} points, answer wrong and you lose ${highStakesPoints}. There is no going back.`}
         confirmLabel="Go High-stakes"
         cancelLabel="Not now"
         onConfirm={async () => {

@@ -140,7 +140,7 @@ export function usePlayerSession(sessionId: string) {
     await reload()
   }
 
-  /** Attacker: face the quiz master for triple points; once per session */
+  /** Attacker: face the quiz master for triple points */
   async function goHighStakes() {
     const stored = storedRef.current
     if (!stored) throw new Error('Not joined')

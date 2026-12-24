@@ -430,7 +430,6 @@ export async function fetchSessionPlayers(sessionId: string): Promise<SessionPla
     display_name: p.display_name,
     score: p.score,
     bonus_points: p.bonus_points ?? 0,
-    high_stakes_used: p.high_stakes_used ?? false,
     joined_at: p.joined_at,
     avatar_url: p.player_profiles?.avatar_url ?? null,
   })) as SessionPlayer[]

@@ -186,7 +186,7 @@ export function DuelPanel({ session, players, onUpdate, onStart, onHighStakesRes
           </div>
         )}
 
-        {!started && !!duel.points && !duel.high_stakes && attacker && !attacker.high_stakes_used && (
+        {!started && !!duel.points && !duel.high_stakes && attacker && (
           <p className="text-center text-sm text-[#9d8a5e]">
             🔥 {attacker.display_name} can still go High-stakes on their phone.
           </p>
