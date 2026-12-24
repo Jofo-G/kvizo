@@ -1,6 +1,6 @@
 import { supabase } from '@/supabase/client'
 import type { DuelState, QuizSession, SessionPlayer } from '@/shared/types'
-import { closeDuel, fetchSession, fetchSessionPlayers, startDuel as openDuel, updateSession } from '../../quizzes/api/quizApi'
+import { closeDuel, closeHighStakes as saveHighStakes, fetchSession, fetchSessionPlayers, startDuel as openDuel, updateSession } from '../../quizzes/api/quizApi'
 import { broadcastEvent, subscribeToSession } from '../../sessions/api/realtimeApi'
 import { useEffect, useRef, useState } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -98,9 +98,15 @@ export function useHostSession(sessionId: string) {
       await openDuel(sessionId, variant)
       await broadcastEvent(sessionId, { type: 'DUEL_UPDATED' })
     } finally {
-      // Also on failure: a Joker may have changed the question
+      // Also on failure: the attacker may have switched to high-stakes
       await reload()
     }
+  }
+
+  async function closeHighStakes(isCorrect: boolean) {
+    await saveHighStakes(sessionId, isCorrect)
+    await broadcastEvent(sessionId, { type: 'DUEL_UPDATED' })
+    await reload()
   }
 
   async function closeAnswers(isDuel = false) {
@@ -150,6 +156,7 @@ export function useHostSession(sessionId: string) {
     revealNextHint,
     updateDuel,
     startDuel,
+    closeHighStakes,
     closeAnswers,
     reopenAnswers,
     finishSession,

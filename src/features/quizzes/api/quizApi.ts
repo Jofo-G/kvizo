@@ -319,9 +319,15 @@ export async function upsertDuelQuestions(questionId: string, items: DuelQuestio
   if (error) throw error
 }
 
-/** Opens answers; fails if a Joker has just changed the question */
+/** Opens answers; fails if the duel has just changed, e.g. to high-stakes */
 export async function startDuel(sessionId: string, variant: number): Promise<void> {
   const { error } = await supabase.rpc('start_duel', { p_session_id: sessionId, p_variant: variant })
+  if (error) throw error
+}
+
+/** Records whether the attacker answered the quiz master's question right */
+export async function closeHighStakes(sessionId: string, isCorrect: boolean): Promise<void> {
+  const { error } = await supabase.rpc('close_high_stakes', { p_session_id: sessionId, p_is_correct: isCorrect })
   if (error) throw error
 }
 
@@ -424,7 +430,7 @@ export async function fetchSessionPlayers(sessionId: string): Promise<SessionPla
     display_name: p.display_name,
     score: p.score,
     bonus_points: p.bonus_points ?? 0,
-    joker_used: p.joker_used ?? false,
+    high_stakes_used: p.high_stakes_used ?? false,
     joined_at: p.joined_at,
     avatar_url: p.player_profiles?.avatar_url ?? null,
   })) as SessionPlayer[]

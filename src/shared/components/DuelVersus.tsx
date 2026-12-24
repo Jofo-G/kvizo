@@ -1,19 +1,31 @@
+import { Crown } from 'lucide-react'
 import type { SessionPlayer } from '@/shared/types'
 
 interface Props {
   duelistIds: string[]
   players: SessionPlayer[]
+  highStakes: boolean
 }
 
-/** Attacker vs defender; empty places show a question mark */
-export function DuelVersus({ duelistIds, players }: Props) {
+/** Attacker vs defender (or the quiz master); empty places show a question mark */
+export function DuelVersus({ duelistIds, players, highStakes }: Props) {
   return (
     <div className="flex items-start justify-center gap-4">
       <Duelist role="Attacker" player={players.find((p) => p.id === duelistIds[0])} />
       <span className="mt-12 text-2xl font-black text-[#f0c040]" style={{ fontFamily: 'Cinzel, serif' }}>
         VS
       </span>
-      <Duelist role="Defender" player={players.find((p) => p.id === duelistIds[1])} />
+      {highStakes ? (
+        <div className="flex w-28 min-w-0 flex-col items-center gap-2">
+          <span className="text-xs uppercase tracking-wider text-[#9d8a5e]">High-stakes</span>
+          <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-[#e07a5f] bg-[#1a0e0c] text-[#e07a5f] shadow-[0_0_12px_rgba(224,122,95,0.4)]">
+            <Crown className="h-10 w-10" />
+          </div>
+          <span className="w-full text-center font-semibold text-[#e8d5a0]">Quiz master</span>
+        </div>
+      ) : (
+        <Duelist role="Defender" player={players.find((p) => p.id === duelistIds[1])} />
+      )}
     </div>
   )
 }

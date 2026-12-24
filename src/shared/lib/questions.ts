@@ -28,10 +28,21 @@ export function formatPoints(points: number): string {
   return `${formatSigned(points)} ${Math.abs(points) === 1 ? 'point' : 'points'}`
 }
 
+/** Points the attacker wins or loses; tripled in high-stakes */
+export function attackerStake(duel: DuelState): number {
+  return (duel.points ?? 0) * (duel.high_stakes ? 3 : 1)
+}
+
+export function duelTitle(duel: DuelState | null): string {
+  if (!duel?.points) return '⚔ Duel'
+  const stake = attackerStake(duel)
+  return `${duel.high_stakes ? '🔥 High-stakes' : '⚔ Duel'} — ${stake} ${stake === 1 ? 'point' : 'points'}`
+}
+
 /** Duel state for the current question, ignoring leftovers from an earlier duel */
 export function getDuel(session: QuizSession): DuelState | null {
   const duel = session.duel_state
   if (!duel || duel.question_id !== session.current_question_id) return null
-  // Duels begun before Jokers existed have no used_variants
-  return { ...duel, used_variants: duel.used_variants ?? [] }
+  // Duels begun before High-stakes existed do not have the flag
+  return { ...duel, high_stakes: duel.high_stakes ?? false }
 }

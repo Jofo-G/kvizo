@@ -140,12 +140,12 @@ export function usePlayerSession(sessionId: string) {
     await reload()
   }
 
-  /** Swap the duel question for a new one; once per session */
-  async function playJoker() {
+  /** Attacker: face the quiz master for triple points; once per session */
+  async function goHighStakes() {
     const stored = storedRef.current
     if (!stored) throw new Error('Not joined')
 
-    const { error } = await supabase.rpc('use_joker', {
+    const { error } = await supabase.rpc('use_high_stakes', {
       p_session_player_id: stored.sessionPlayerId,
       p_player_token: stored.playerToken,
     })
@@ -166,7 +166,7 @@ export function usePlayerSession(sessionId: string) {
     joinSession,
     submitAnswer,
     chooseInDuel,
-    playJoker,
+    goHighStakes,
     storedRef,
   }
 }

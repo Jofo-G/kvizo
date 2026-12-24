@@ -395,7 +395,7 @@ export function QuestionEditor({
 
           {question.type === 'DUEL' && (
             <p className="text-xs text-[#4b9de0] rounded border border-[#4b9de0]/30 bg-[#0a121c] px-3 py-2">
-              ⚔ Duel — the host picks an attacker and a defender (or spins the wheel). The attacker stakes 1–3 points, the defender picks question A, B or C, and both answer. Each player has one Joker per session to swap the question for another of the three. The label above stays hidden from players until the duel starts.
+              ⚔ Duel — the host picks an attacker and a defender (or spins the wheel). The attacker stakes 1–3 points, the defender picks question A, B or C, and both answer. Once per session, an attacker can go High-stakes: they face your own question instead of the defender, for triple points. The label above stays hidden from players until the duel starts.
             </p>
           )}
 

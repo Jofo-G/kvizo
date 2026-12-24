@@ -128,9 +128,9 @@ export interface DuelState {
   points: number | null
   /** Question 1-3 (A-C), chosen by the defender */
   variant: number | null
-  /** Questions swapped away by Jokers in this duel */
-  used_variants: number[]
-  /** Whether the host has opened answers */
+  /** The attacker faces the quiz master for triple points; the defender is out */
+  high_stakes: boolean
+  /** Whether the host has opened answers (high-stakes: marked the result) */
   started: boolean
   spin: DuelSpin | null
 }
@@ -179,8 +179,8 @@ export interface SessionPlayer {
   score: number
   /** Cumulative ad-hoc adjustments (FOLLOW_UP/SPECIAL scoring + host points panel) */
   bonus_points: number
-  /** Each player has one Joker per session */
-  joker_used: boolean
+  /** Each player can go high-stakes once per session */
+  high_stakes_used: boolean
   joined_at: string
   avatar_url: string | null
 }

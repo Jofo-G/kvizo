@@ -15,12 +15,12 @@ interface Props {
   myPlayer: SessionPlayer
   submitAnswer: (params: { questionId: string; answerText?: string; selectedOptionId?: string }) => Promise<void>
   chooseInDuel: (value: number) => Promise<void>
-  playJoker: () => Promise<void>
+  goHighStakes: () => Promise<void>
   questionNumber: number
   totalQuestions: number
 }
 
-export function PlayerQuestionView({ session, players, myPlayer, submitAnswer, chooseInDuel, playJoker, questionNumber, totalQuestions }: Props) {
+export function PlayerQuestionView({ session, players, myPlayer, submitAnswer, chooseInDuel, goHighStakes, questionNumber, totalQuestions }: Props) {
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null)
   const [openText, setOpenText] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -178,10 +178,12 @@ export function PlayerQuestionView({ session, players, myPlayer, submitAnswer, c
   const isDuel = question.type === 'DUEL'
   const duel = getDuel(session)
   const duelStarted = duel?.started ?? false
-  // Only the duelists answer a duel, and only once the host has started it
+  // Only the duelists answer a duel, and only once the host has started it.
+  // In high-stakes the attacker is alone, and only sees the result here.
+  const isDuelist = !!duel && (duel.high_stakes ? duel.duelist_ids[0] === myPlayer.id : duel.duelist_ids.includes(myPlayer.id))
   const canAnswer =
     question.type !== 'FOLLOW_UP' && question.type !== 'PAUSE' && question.type !== 'SPECIAL' &&
-    (!isDuel || (duelStarted && !!duel?.duelist_ids.includes(myPlayer.id)))
+    (!isDuel || (duelStarted && isDuelist))
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden">
@@ -199,7 +201,7 @@ export function PlayerQuestionView({ session, players, myPlayer, submitAnswer, c
         <div className="my-auto w-full max-w-md flex flex-col gap-4">
 
           {/* Question text — prominent heading, no card box */}
-          {question.text && question.type !== 'PAUSE' && (!isDuel || duelStarted) && (
+          {question.text && question.type !== 'PAUSE' && (!isDuel || (duelStarted && !duel?.high_stakes)) && (
             <div className="text-center px-2">
               <p
                 className="text-2xl font-bold text-[#e8d5a0] leading-snug"
@@ -264,7 +266,7 @@ export function PlayerQuestionView({ session, players, myPlayer, submitAnswer, c
               players={players}
               myPlayer={myPlayer}
               onChoose={chooseInDuel}
-              onJoker={playJoker}
+              onHighStakes={goHighStakes}
             />
           )}
 

@@ -32,7 +32,7 @@ export function PlayerSessionView({ sessionId }: Props) {
     joinSession,
     submitAnswer,
     chooseInDuel,
-    playJoker,
+    goHighStakes,
   } = usePlayerSession(sessionId)
 
   const [joining, setJoining] = useState(false)
@@ -232,7 +232,7 @@ export function PlayerSessionView({ sessionId }: Props) {
       myPlayer={myPlayer!}
       submitAnswer={submitAnswer}
       chooseInDuel={chooseInDuel}
-      playJoker={playJoker}
+      goHighStakes={goHighStakes}
       questionNumber={currentQuestionIndex + 1}
       totalQuestions={questions?.length ?? 0}
     />

@@ -35,6 +35,7 @@ export function HostSessionPage() {
     revealNextHint,
     updateDuel,
     startDuel,
+    closeHighStakes,
     closeAnswers,
     reopenAnswers,
     finishSession,
@@ -185,12 +186,21 @@ export function HostSessionPage() {
   const isPause = currentQuestion?.type === 'PAUSE'
   const isSpecial = currentQuestion?.type === 'SPECIAL'
   const isDuel = currentQuestion?.type === 'DUEL'
+  const duel = isDuel ? getDuel(session) : null
+  const isHighStakes = !!duel?.high_stakes
   // Duelists are still being chosen; answers have never been open yet
-  const isDuelSetup = isDuel && !getDuel(session)?.started
+  const isDuelSetup = isDuel && !duel?.started
 
   async function handleCloseAnswers() {
     await closeAnswers(isDuel)
     if (isDuel) await queryClient.invalidateQueries({ queryKey: ['answers', sessionId, session?.current_question_id] })
+  }
+
+  async function handleHighStakesResult(isCorrect: boolean) {
+    await closeHighStakes(isCorrect)
+    // The host has just judged it, so Next need not ask again
+    setReviewedThisQuestion(true)
+    await queryClient.invalidateQueries({ queryKey: ['answers', sessionId, session?.current_question_id] })
   }
 
   function goToNextQuestion() {
@@ -331,9 +341,11 @@ export function HostSessionPage() {
                         : `Hint ${session.current_hint_index} shown`}
                     </p>
                   )}
-                  <p className="text-sm text-[#9d8a5e] mt-1">
-                    Answers received: {(isDuel ? currentAnswers?.filter((a) => a.answer_text !== null) : currentAnswers)?.length ?? 0} / {isDuel ? 2 : players.length}
-                  </p>
+                  {!isHighStakes && (
+                    <p className="text-sm text-[#9d8a5e] mt-1">
+                      Answers received: {(isDuel ? currentAnswers?.filter((a) => a.answer_text !== null) : currentAnswers)?.length ?? 0} / {isDuel ? 2 : players.length}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-3">
@@ -352,7 +364,7 @@ export function HostSessionPage() {
                   )}
                   {!session.accepting_answers && !isPause && (
                     <div className="flex flex-row gap-3">
-                      {!isFollowUp && !isSpecial && !isDuelSetup && (
+                      {!isFollowUp && !isSpecial && !isDuelSetup && !isHighStakes && (
                         <Button
                           variant="secondary"
                           size="lg"
@@ -408,6 +420,7 @@ export function HostSessionPage() {
                 players={players}
                 onUpdate={updateDuel}
                 onStart={startDuel}
+                onHighStakesResult={handleHighStakesResult}
               />
             )}
 

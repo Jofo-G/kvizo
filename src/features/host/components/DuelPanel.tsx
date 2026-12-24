@@ -4,7 +4,7 @@ import { DuelChoice } from '@/shared/components/DuelChoice'
 import { DuelVersus } from '@/shared/components/DuelVersus'
 import { DuelWheel } from '@/shared/components/DuelWheel'
 import { useDuelSpin } from '@/shared/hooks/useDuelSpin'
-import { duelLetter, getDuel, visibleDuelists } from '@/shared/lib/questions'
+import { attackerStake, duelLetter, duelTitle, getDuel, visibleDuelists } from '@/shared/lib/questions'
 import type { DuelSpin, DuelState, QuizSession, SessionPlayer } from '@/shared/types'
 import { useQuery } from '@tanstack/react-query'
 import { Dices, RotateCcw } from 'lucide-react'
@@ -27,15 +27,16 @@ interface Props {
   players: SessionPlayer[]
   onUpdate: (duel: DuelState) => Promise<void>
   onStart: (variant: number) => Promise<void>
+  onHighStakesResult: (isCorrect: boolean) => Promise<void>
 }
 
-export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
+export function DuelPanel({ session, players, onUpdate, onStart, onHighStakesResult }: Props) {
   const duel: DuelState = getDuel(session) ?? {
     question_id: session.current_question_id!,
     duelist_ids: [],
     points: null,
     variant: null,
-    used_variants: [],
+    high_stakes: false,
     started: false,
     spin: null,
   }
@@ -49,7 +50,7 @@ export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
   })
   const chosenQuestion = duelQuestions?.find((q) => q.position === duel.variant)
 
-  const jokerHolders = players.filter((p) => duel.duelist_ids.includes(p.id) && !p.joker_used)
+  const attacker = players.find((p) => p.id === duel.duelist_ids[0])
   const started = duel.started
   const ready = duel.duelist_ids.length === 2 && !spinning
   const candidates = players
@@ -90,7 +91,7 @@ export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
         duelist_ids: duel.duelist_ids.map((id, i) => (i === slot ? spin.winner_id : id)),
         points: null,
         variant: null,
-        used_variants: [],
+        high_stakes: false,
         spin,
       }),
     )
@@ -99,10 +100,10 @@ export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
   return (
     <Card>
       <h3 className="mb-4 text-lg font-semibold text-[#c8a84b]" style={{ fontFamily: 'Cinzel, serif' }}>
-        ⚔ Duel{duel.points && ` — ${duel.points} ${duel.points === 1 ? 'point' : 'points'}`}
+        {duelTitle(duel)}
       </h3>
       <div className="flex flex-col gap-5">
-        <DuelVersus duelistIds={visibleIds} players={players} />
+        <DuelVersus duelistIds={visibleIds} players={players} highStakes={duel.high_stakes} />
 
         {!duel.points && duel.spin && (
           <DuelWheel spin={duel.spin} players={players} spinning={spinning} />
@@ -144,12 +145,28 @@ export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
           </div>
         )}
 
-        {!started && ready && duel.points && !duel.variant && (
+        {!started && ready && duel.points && !duel.variant && !duel.high_stakes && (
           <div className="flex flex-col gap-3">
             <p className="text-center text-sm text-[#9d8a5e]">
               The defender is picking a question on their phone. You can also pick here.
             </p>
             <DuelChoice label={duelLetter} disabled={busy} onChoose={(variant) => run(() => onUpdate({ ...duel, variant }))} />
+          </div>
+        )}
+
+        {duel.high_stakes && !started && (
+          <div className="flex flex-col gap-3">
+            <p className="text-center text-[#e8d5a0]">
+              Ask {attacker?.display_name ?? 'the attacker'} your own question out loud. Did they get it right?
+            </p>
+            <div className="flex gap-3">
+              <Button size="lg" className="flex-1" disabled={busy} onClick={() => run(() => onHighStakesResult(true))}>
+                Correct +{attackerStake(duel)}
+              </Button>
+              <Button variant="danger" size="lg" className="flex-1" disabled={busy} onClick={() => run(() => onHighStakesResult(false))}>
+                Wrong −{attackerStake(duel)}
+              </Button>
+            </div>
           </div>
         )}
 
@@ -169,13 +186,9 @@ export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
           </div>
         )}
 
-        {duel.used_variants.length > 0 && (
-          <p className="text-center font-bold text-[#9f69e0]">🃏 Joker played — new question!</p>
-        )}
-
-        {!started && duel.variant && jokerHolders.length > 0 && duel.used_variants.length < 2 && (
+        {!started && !!duel.points && !duel.high_stakes && attacker && !attacker.high_stakes_used && (
           <p className="text-center text-sm text-[#9d8a5e]">
-            Joker still available: {jokerHolders.map((p) => p.display_name).join(', ')}
+            🔥 {attacker.display_name} can still go High-stakes on their phone.
           </p>
         )}
 
@@ -192,7 +205,7 @@ export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
 
         {!started && duel.duelist_ids.length > 0 && !spinning && candidates.length > 0 && (
           <div className="flex gap-3">
-            {duel.duelist_ids.map((id, slot) => (
+            {(duel.high_stakes ? duel.duelist_ids.slice(0, 1) : duel.duelist_ids).map((id, slot) => (
               <Button
                 key={id}
                 variant="secondary"
@@ -211,7 +224,7 @@ export function DuelPanel({ session, players, onUpdate, onStart }: Props) {
             variant="ghost"
             className="gap-2 self-center"
             disabled={busy}
-            onClick={() => run(() => onUpdate({ ...duel, duelist_ids: [], points: null, variant: null, used_variants: [], spin: null }))}
+            onClick={() => run(() => onUpdate({ ...duel, duelist_ids: [], points: null, variant: null, high_stakes: false, spin: null }))}
           >
             <RotateCcw className="h-4 w-4" /> Choose again
           </Button>
