@@ -44,7 +44,7 @@ Status goes `LOBBY` → `RUNNING` → `FINISHED`. The `quiz_sessions` row is the
 
 **Players have no accounts.** They pick an admin-created `player_profiles` entry; `join_session` returns a token kept in localStorage, and only its SHA-256 hash is stored. Player RPCs (`submit_answer`, `get_my_answer`) authenticate with that token, not `auth.uid()`.
 
-**Access levels:** quiz members (`is_quiz_member()`: rows in `quiz_members`) can edit and host. Only the creator (`quizzes.owner_user_id`) can delete the quiz or manage owners. Admins (`user_profiles.is_admin`) manage player profiles and avatars.
+**Access levels:** quiz members (`is_quiz_member()`: rows in `quiz_members`) can edit, host and delete sessions. Only the creator (`quizzes.owner_user_id`) can delete the quiz or manage owners. Admins (`user_profiles.is_admin`) manage player profiles and avatars.
 
 ## Scoring
 
@@ -75,7 +75,7 @@ Scoring happens only in Postgres; never compute or write scores from the client.
 
 ## Database changes
 
-- Add a new numbered file (`022_...sql`); don't edit old migrations. There is no Supabase CLI config here, so migrations are not applied automatically: tell the user when one needs to be run.
+- Add a new numbered file (`023_...sql`); don't edit old migrations. There is no Supabase CLI config here, so migrations are not applied automatically: tell the user when one needs to be run.
 - To change a function, start from its **latest** definition. `submit_answer` is redefined in 001, 013, 014, 017 and 018, `override_answer` in 001, 013, 017 and 018, `replace_quiz_from_export` in 010, 013 and 018, `settle_duel` in 018, 019 and 020, `choose_in_duel` and `start_duel` in 018 and 020, `use_high_stakes` and `close_high_stakes` in 020 and 021; copying an older one silently drops features.
 - New tables need both RLS policies and explicit grants. RPCs used by players or public pages need `grant execute ... to anon`.
 - `SECURITY DEFINER` functions bypass RLS, so each must do its own check (`is_quiz_member`, `is_admin` or the player token).

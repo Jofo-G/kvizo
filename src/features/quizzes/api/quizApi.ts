@@ -392,6 +392,18 @@ export async function updateSession(
   if (error) throw error
 }
 
+/** Also deletes the session's players and answers */
+export async function deleteSession(sessionId: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('quiz_sessions')
+    .delete()
+    .eq('id', sessionId)
+    .select('id')
+  if (error) throw error
+  // RLS filters rows silently instead of raising an error
+  if (!data?.length) throw new Error('Session was not deleted')
+}
+
 export async function setSessionFeatured(sessionId: string, featured: boolean): Promise<void> {
   const { error } = await supabase
     .from('quiz_sessions')

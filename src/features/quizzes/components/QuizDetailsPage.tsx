@@ -1,12 +1,15 @@
 import { Button } from '@/shared/components/Button'
 import { Card } from '@/shared/components/Card'
+import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
 import { LoadingSpinner } from '@/shared/components/LoadingSpinner'
-import { formatDate, generateJoinCode } from '@/shared/lib/utils'
-import { createSession, fetchQuizOwnerCandidates, fetchSessionsForQuiz, setQuizOwner, setSessionFeatured } from '../../quizzes/api/quizApi'
+import { formatDateTime, generateJoinCode } from '@/shared/lib/utils'
+import { createSession, deleteSession, fetchQuizOwnerCandidates, fetchSessionsForQuiz, setQuizOwner, setSessionFeatured } from '../../quizzes/api/quizApi'
 import { useQuiz } from '../hooks/useQuizzes'
+import type { QuizSession } from '@/shared/types'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, Star, UserPlus, X } from 'lucide-react'
+import { ChevronLeft, Star, Trash2, UserPlus, X } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
 
 export function QuizDetailsPage() {
@@ -31,6 +34,15 @@ export function QuizDetailsPage() {
     mutationFn: ({ sessionId, featured }: { sessionId: string; featured: boolean }) =>
       setSessionFeatured(sessionId, featured),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['sessions', quizId] }),
+  })
+  const [sessionToDelete, setSessionToDelete] = useState<QuizSession | null>(null)
+  const deleteMutation = useMutation({
+    mutationFn: deleteSession,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['sessions', quizId] })
+      queryClient.invalidateQueries({ queryKey: ['featuredSessions'] })
+    },
+    onSettled: () => setSessionToDelete(null),
   })
   const ownerMutation = useMutation({
     mutationFn: ({ userId, isOwner }: { userId: string; isOwner: boolean }) =>
@@ -126,15 +138,16 @@ export function QuizDetailsPage() {
           <h2 className="mb-3 text-lg font-semibold text-[#c8a84b]" style={{ fontFamily: 'Cinzel, serif' }}>
             Session History
           </h2>
+          {deleteMutation.error && <p role="alert" className="mb-3 text-sm text-red-400">Could not delete the session.</p>}
           {sessions?.length === 0 ? (
             <p className="text-[#9d8a5e]">No sessions yet.</p>
           ) : (
             <div className="flex flex-col gap-3">
               {sessions?.map((s) => (
-                <Card key={s.id} className="flex items-center justify-between">
+                <Card key={s.id} className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="font-medium text-[#e8d5a0]">
-                      {formatDate(s.created_at)}
+                      {formatDateTime(s.created_at)}
                     </p>
                     <p className="text-sm text-[#9d8a5e]">
                       Status:{' '}
@@ -179,6 +192,15 @@ export function QuizDetailsPage() {
                     >
                       Results
                     </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      title="Delete session"
+                      aria-label={`Delete session from ${formatDateTime(s.created_at)}`}
+                      onClick={() => setSessionToDelete(s)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
                 </Card>
               ))}
@@ -186,6 +208,19 @@ export function QuizDetailsPage() {
           )}
         </section>
       </main>
+      <ConfirmDialog
+        open={!!sessionToDelete}
+        title="Delete this session?"
+        message={sessionToDelete ? [
+          `The session from ${formatDateTime(sessionToDelete.created_at)} and all its players, answers and scores will be deleted for good.`,
+          sessionToDelete.status !== 'FINISHED' && 'It has not finished, so anyone still playing will be cut off.',
+          sessionToDelete.is_featured && 'It will also disappear from the Hall of Fame.',
+        ].filter(Boolean).join(' ') : ''}
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        onConfirm={() => deleteMutation.mutateAsync(sessionToDelete!.id).catch(() => {})}
+        onCancel={() => setSessionToDelete(null)}
+      />
       </div>
     </div>
   )
