@@ -63,7 +63,7 @@ Scoring happens only in Postgres; never compute or write scores from the client.
 
 `current_hint_index` 0 means no hint shown yet; hint positions start at 1.
 
-**Duel rules:** the first duelist is the attacker, the second the defender. The attacker stakes 1-3 points, the defender picks question A, B or C (`duel_questions`, members only), the host reads it out and opens answers. Attacker correct: attacker +stake, defender −stake. Both wrong: both −stake. Only the defender correct: attacker −stake, defender 0. A missing answer counts as wrong. Before answers open, a duelist may play their Joker (`session_players.joker_used`, once per session) to swap to a random unused question of that duel. Points are settled only when the host closes the duel, and re-settled for both players on an override.
+**Duel rules:** the first duelist is the attacker, the second the defender. The attacker stakes 1-3 points, the defender picks question A, B or C (`duel_questions`, members only), the host reads it out and opens answers. The attacker gets +stake when correct, −stake when wrong. The defender gets −stake when both are correct, −(1 + stake) when only the attacker is, +1 when only the defender is, and −1 when both are wrong. A missing answer counts as wrong. Before answers open, a duelist may play their Joker (`session_players.joker_used`, once per session) to swap to a random unused question of that duel. Points are settled only when the host closes the duel, and re-settled for both players on an override.
 
 **Duels** keep their live state in `quiz_sessions.duel_state` (duelists, stake, question, current wheel spin). It is only valid when its `question_id` is the current question, so read it through `getDuel()`. The host's client decides the spin result up front and saves it; every client then animates its own wheel to that result, and `useDuelSpin` keeps the winner hidden until the wheel stops.
 
@@ -73,8 +73,8 @@ Scoring happens only in Postgres; never compute or write scores from the client.
 
 ## Database changes
 
-- Add a new numbered file (`019_...sql`); don't edit old migrations. There is no Supabase CLI config here, so migrations are not applied automatically: tell the user when one needs to be run.
-- To change a function, start from its **latest** definition. `submit_answer` is redefined in 001, 013, 014, 017 and 018, `override_answer` in 001, 013, 017 and 018, `replace_quiz_from_export` in 010, 013 and 018; copying an older one silently drops features.
+- Add a new numbered file (`020_...sql`); don't edit old migrations. There is no Supabase CLI config here, so migrations are not applied automatically: tell the user when one needs to be run.
+- To change a function, start from its **latest** definition. `submit_answer` is redefined in 001, 013, 014, 017 and 018, `override_answer` in 001, 013, 017 and 018, `replace_quiz_from_export` in 010, 013 and 018, `settle_duel` in 018 and 019; copying an older one silently drops features.
 - New tables need both RLS policies and explicit grants. RPCs used by players or public pages need `grant execute ... to anon`.
 - `SECURITY DEFINER` functions bypass RLS, so each must do its own check (`is_quiz_member`, `is_admin` or the player token).
 - Never expose correct answers to players: they read options from the `question_options_safe` view, not `question_options`.
