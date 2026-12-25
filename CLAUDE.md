@@ -63,7 +63,7 @@ Scoring happens only in Postgres; never compute or write scores from the client.
 
 `current_hint_index` 0 means no hint shown yet; hint positions start at 1.
 
-**Duel rules:** the first duelist is the attacker, the second the defender. The attacker stakes 1-3 points, which also draws the question at random, the host reads it out and opens answers. The attacker gets +stake when correct, −stake when wrong. The defender gets −stake when both are correct, −(1 + stake) when only the attacker is, +1 when only the defender is, and −1 when both are wrong. A missing answer counts as wrong. Points are settled only when the host closes the duel, and re-settled for both players on an override.
+**Duel rules:** the first duelist is the attacker, the second the defender. The attacker stakes 1-3 points, which also draws the question at random, and the host opens answers. Only then does `start_duel` copy the question's text to `duel_state.question_text` for all players: earlier, the attacker could read it before deciding on High-stakes. The attacker gets +stake when correct, −stake when wrong. The defender gets −stake when both are correct, −(1 + stake) when only the attacker is, +1 when only the defender is, and −1 when both are wrong. A missing answer counts as wrong. Points are settled only when the host closes the duel, and re-settled for both players on an override.
 
 **Duel question sets** (`duel_sets` with `duel_questions` A-C, members only) belong to the quiz; a `DUEL` question is just a placeholder. Choosing the stake (`choose_in_duel` for the attacker, `stake_duel` for the host) draws the question in `set_duel_stake`: a random one of the defender's sets (`session_players.duel_set_ids`, chosen in the lobby or the settings panel; empty means any set), then a random question of it that is not in `quiz_sessions.duel_used`. When all of the defender's questions were played it takes an unplayed one from another set, and repeats only as a last resort. A quiz without sets still works: the host reads out questions of their own (`set_id` null). Never set `points` from the client, or nothing is drawn.
 
@@ -79,8 +79,8 @@ Scoring happens only in Postgres; never compute or write scores from the client.
 
 ## Database changes
 
-- Add a new numbered file (`025_...sql`); don't edit old migrations. There is no Supabase CLI config here, so migrations are not applied automatically: tell the user when one needs to be run.
-- To change a function, start from its **latest** definition. `submit_answer` is redefined in 001, 013, 014, 017, 018 and 023, `override_answer` in 001, 013, 017 and 018, `replace_quiz_from_export` in 010, 013, 018 and 023, `settle_duel` in 018, 019 and 020, `choose_in_duel` in 018, 020, 023 and 024, `start_duel` in 018, 020 and 023, `use_high_stakes` and `close_high_stakes` in 020 and 021; copying an older one silently drops features.
+- Add a new numbered file (`026_...sql`); don't edit old migrations. There is no Supabase CLI config here, so migrations are not applied automatically: tell the user when one needs to be run.
+- To change a function, start from its **latest** definition. `submit_answer` is redefined in 001, 013, 014, 017, 018 and 023, `override_answer` in 001, 013, 017 and 018, `replace_quiz_from_export` in 010, 013, 018 and 023, `settle_duel` in 018, 019 and 020, `choose_in_duel` in 018, 020, 023 and 024, `start_duel` in 018, 020, 023 and 025, `use_high_stakes` and `close_high_stakes` in 020 and 021; copying an older one silently drops features.
 - New tables need both RLS policies and explicit grants. RPCs used by players or public pages need `grant execute ... to anon`.
 - `SECURITY DEFINER` functions bypass RLS, so each must do its own check (`is_quiz_member`, `is_admin` or the player token).
 - Never expose correct answers to players: they read options from the `question_options_safe` view, not `question_options`.

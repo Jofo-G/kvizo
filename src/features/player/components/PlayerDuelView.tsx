@@ -26,7 +26,7 @@ function getStatus(duel: DuelState | null, visibleIds: string[], myId: string, a
     if (duel.started) return 'The duel is over'
     return attacker === myId ? 'The quiz master asks you a question — answer out loud' : 'The attacker takes on the quiz master!'
   }
-  if (!duel.started) return 'Listen to the host’s question'
+  if (!duel.started) return 'Get ready, the question is coming…'
   if (!accepting) return 'The duel is over'
   return visibleIds.includes(myId) ? 'Answer now!' : 'The duel is on…'
 }
@@ -72,6 +72,11 @@ export function PlayerDuelView({ session, players, myPlayer, onChoose, onHighSta
       <p className={(duel?.high_stakes ? visibleIds[0] === myPlayer.id : visibleIds.includes(myPlayer.id)) ? 'font-bold text-[#f0c040]' : 'text-[#9d8a5e]'}>
         {spinning ? 'Who will it be?' : getStatus(duel, visibleIds, myPlayer.id, session.accepting_answers)}
       </p>
+      {duel?.started && duel.question_text && (
+        <p className="break-words rounded border border-[#7a5c1c] bg-[#080a10] px-4 py-3 text-xl font-bold text-[#e8d5a0]">
+          {duel.question_text}
+        </p>
+      )}
       {mustStake && <DuelStakeChoice disabled={choosing} onChoose={(value) => run(() => onChoose(value))} />}
       {canGoHighStakes && (
         <Button variant="secondary" size="lg" disabled={choosing} onClick={() => setConfirmingHighStakes(true)}>

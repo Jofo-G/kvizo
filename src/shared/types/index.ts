@@ -79,7 +79,7 @@ export interface QuestionHint {
   points: number
 }
 
-/** One of a duel set's A / B / C questions. Members only, never sent to players. */
+/** One of a duel set's A / B / C questions. Members only; players get just the text, in DuelState. */
 export interface DuelQuestion {
   position: number
   text: string
@@ -139,6 +139,8 @@ export interface DuelState {
   variant: number | null
   /** The attacker faces the quiz master for triple points; the defender is out */
   high_stakes: boolean
+  /** The drawn question, for everyone to read; only there once answers have opened */
+  question_text?: string | null
   /** Whether the host has opened answers (high-stakes: marked the result) */
   started: boolean
   spin: DuelSpin | null

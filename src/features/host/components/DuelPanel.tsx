@@ -196,6 +196,10 @@ export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onU
           </div>
         )}
 
+        {!started && chosenQuestion?.text && (
+          <p className="text-center text-sm text-[#9d8a5e]">Players do not see the question yet.</p>
+        )}
+
         {!started && !!duel.points && !duel.high_stakes && attacker && (
           <p className="text-center text-sm text-[#9d8a5e]">
             🔥 {attacker.display_name} can still go High-stakes on their phone.
@@ -209,7 +213,7 @@ export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onU
             disabled={busy}
             onClick={() => run(() => onStart(duel.variant!))}
           >
-            Open answers
+            {chosenQuestion?.text ? 'Show question & open answers' : 'Open answers'}
           </Button>
         )}
 

@@ -209,7 +209,7 @@ export function DuelSetsEditor({ quizId, registerFlush }: Props) {
                             label={`Question ${letter}`}
                             value={item.text}
                             onChange={(e) => update({ text: e.target.value })}
-                            placeholder="Only you see this — read it out loud"
+                            placeholder="Players see this once you open answers"
                           />
                           <textarea
                             aria-label={`Accepted answers for question ${letter}`}
