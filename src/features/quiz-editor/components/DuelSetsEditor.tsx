@@ -195,7 +195,7 @@ export function DuelSetsEditor({ quizId, registerFlush }: Props) {
                       label="Set name"
                       value={set.name}
                       onChange={(e) => updateSet(set.id, { name: e.target.value })}
-                      placeholder="A player or a topic, only you see it"
+                      placeholder="A topic, shown to players above the question"
                     />
                     {set.questions.map((item) => {
                       const letter = duelLetter(item.position)

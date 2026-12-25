@@ -89,7 +89,7 @@ export interface DuelQuestion {
 /** Duel questions belong to the quiz; a duel draws one from the defender's sets */
 export interface DuelSet {
   id: string
-  /** Empty when unnamed; members only */
+  /** Empty when unnamed; players see it above the question once answers open */
   name: string
   questions: DuelQuestion[]
 }
@@ -141,6 +141,8 @@ export interface DuelState {
   high_stakes: boolean
   /** The drawn question, for everyone to read; only there once answers have opened */
   question_text?: string | null
+  /** Name of its set, shown with the question; null when unnamed */
+  set_name?: string | null
   /** Whether the host has opened answers (high-stakes: marked the result) */
   started: boolean
   spin: DuelSpin | null

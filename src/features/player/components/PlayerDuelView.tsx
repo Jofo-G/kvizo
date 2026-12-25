@@ -73,9 +73,10 @@ export function PlayerDuelView({ session, players, myPlayer, onChoose, onHighSta
         {spinning ? 'Who will it be?' : getStatus(duel, visibleIds, myPlayer.id, session.accepting_answers)}
       </p>
       {duel?.started && duel.question_text && (
-        <p className="break-words rounded border border-[#7a5c1c] bg-[#080a10] px-4 py-3 text-xl font-bold text-[#e8d5a0]">
-          {duel.question_text}
-        </p>
+        <div className="break-words rounded border border-[#7a5c1c] bg-[#0c0f18] px-4 py-3 text-left">
+          {duel.set_name && <p className="text-xs uppercase tracking-wider text-[#9d8a5e]">{duel.set_name}</p>}
+          <p className="mt-1 text-xl font-bold text-[#e8d5a0]">{duel.question_text}</p>
+        </div>
       )}
       {mustStake && <DuelStakeChoice disabled={choosing} onChoose={(value) => run(() => onChoose(value))} />}
       {canGoHighStakes && (
