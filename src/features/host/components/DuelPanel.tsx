@@ -1,10 +1,10 @@
 import { Button } from '@/shared/components/Button'
 import { Card } from '@/shared/components/Card'
-import { DuelChoice } from '@/shared/components/DuelChoice'
+import { DuelStakeChoice } from '@/shared/components/DuelStakeChoice'
 import { DuelVersus } from '@/shared/components/DuelVersus'
 import { DuelWheel } from '@/shared/components/DuelWheel'
 import { useDuelSpin } from '@/shared/hooks/useDuelSpin'
-import { attackerStake, blockedDuelVariants, duelLetter, duelSetLabel, duelTitle, getDuel, usedDuelVariants, visibleDuelists } from '@/shared/lib/questions'
+import { attackerStake, duelSetLabel, duelTitle, getDuel, visibleDuelists } from '@/shared/lib/questions'
 import type { DuelSet, DuelSpin, DuelState, QuizSession, SessionPlayer } from '@/shared/types'
 import { Dices, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
@@ -28,18 +28,17 @@ interface Props {
   setsFailed: boolean
   onRetrySets: () => void
   onUpdate: (duel: DuelState) => Promise<void>
-  onChooseSet: (setId: string) => Promise<void>
+  onStake: (points: number) => Promise<void>
   onStart: (variant: number) => Promise<void>
   onHighStakesResult: (isCorrect: boolean) => Promise<void>
 }
 
-export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onUpdate, onChooseSet, onStart, onHighStakesResult }: Props) {
+export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onUpdate, onStake, onStart, onHighStakesResult }: Props) {
   const duel: DuelState = getDuel(session) ?? {
     question_id: session.current_question_id!,
     duelist_ids: [],
     points: null,
     set_id: null,
-    needs_set: false,
     variant: null,
     high_stakes: false,
     started: false,
@@ -52,7 +51,6 @@ export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onU
   const chosenSet = sets?.find((s) => s.id === duel.set_id)
   const chosenQuestion = chosenSet?.questions.find((q) => q.position === duel.variant)
   const attacker = players.find((p) => p.id === duel.duelist_ids[0])
-  const defender = players.find((p) => p.id === duel.duelist_ids[1])
   const started = duel.started
   const ready = duel.duelist_ids.length === 2 && !spinning
   const candidates = players
@@ -73,20 +71,11 @@ export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onU
     }
   }
 
-  /** The set a player gets as the defender: their own, or the only one there is */
-  function setFor(playerId: string): Pick<DuelState, 'set_id' | 'needs_set'> {
-    const assignedId = players.find((p) => p.id === playerId)?.duel_set_id
-    const set = sets?.find((s) => s.id === assignedId) ?? (sets?.length === 1 ? sets[0] : undefined)
-    // Without any sets the host reads out questions of their own
-    return { set_id: set?.id ?? null, needs_set: !set && !!sets?.length }
-  }
-
   /** The first player to join is the attacker, the second the defender */
   function add(playerId: string, spin: DuelSpin | null) {
     return onUpdate({
       ...duel,
       duelist_ids: [...duel.duelist_ids, playerId],
-      ...(duel.duelist_ids.length === 1 && setFor(playerId)),
       spin,
     })
   }
@@ -108,8 +97,7 @@ export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onU
         ...duel,
         duelist_ids: duel.duelist_ids.map((id, i) => (i === slot ? spin.winner_id : id)),
         points: null,
-        // The set depends on the defender, so it survives a new attacker
-        ...(slot === 1 && setFor(spin.winner_id)),
+        set_id: null,
         variant: null,
         high_stakes: false,
         spin,
@@ -133,20 +121,7 @@ export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onU
           <p className="text-center text-sm text-[#9d8a5e]">A duel needs at least two players.</p>
         )}
 
-        {!started && players.length >= 2 && duel.duelist_ids.length < 2 && !spinning && !sets && (
-          <p className="text-center text-sm text-[#9d8a5e]">
-            {setsFailed ? (
-              <>
-                Could not load the duel questions.{' '}
-                <button type="button" onClick={onRetrySets} className="underline underline-offset-2 hover:text-[#c8a84b]">
-                  Try again
-                </button>
-              </>
-            ) : 'Loading…'}
-          </p>
-        )}
-
-        {!started && players.length >= 2 && duel.duelist_ids.length < 2 && !spinning && sets && (
+        {!started && players.length >= 2 && duel.duelist_ids.length < 2 && !spinning && (
           <>
             <Button size="lg" className="w-full" disabled={busy} onClick={spinWheel}>
               Spin for the {nextRole}
@@ -169,58 +144,12 @@ export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onU
           </>
         )}
 
-        {!started && ready && !duel.variant && !duel.high_stakes && !!sets && sets.length > 1 && (
-          <div className="flex flex-col gap-3">
-            <p className={`text-center ${duel.needs_set ? 'text-[#e8d5a0]' : 'text-sm text-[#9d8a5e]'}`}>
-              {duel.needs_set
-                ? `Which questions does ${defender?.display_name ?? 'the defender'} get?`
-                : `Questions for ${defender?.display_name ?? 'the defender'}. Tap another set to change it.`}
-            </p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {sets.map((set, i) => {
-                const selected = set.id === duel.set_id
-                const used = usedDuelVariants(session, set.id)
-                return (
-                  <button
-                    key={set.id}
-                    type="button"
-                    aria-pressed={selected}
-                    disabled={busy}
-                    onClick={() => run(() => onChooseSet(set.id))}
-                    className={`min-w-0 break-words rounded border px-3 py-3 font-semibold transition-colors disabled:opacity-50 ${
-                      selected
-                        ? 'border-[#f0c040] bg-[#2a1f08] text-[#f0c040]'
-                        : 'border-[#7a5c1c] bg-[#0c0f18] text-[#e8d5a0] hover:border-[#c8a84b] hover:text-[#c8a84b]'
-                    }`}
-                  >
-                    {duelSetLabel(set.name, i)}
-                    {used.length > 0 && (
-                      <span className="block text-xs font-normal text-[#9d8a5e]">
-                        {used.map(duelLetter).join(', ')} used
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
         {!started && ready && !duel.points && (
           <div className="flex flex-col gap-3">
             <p className="text-center text-sm text-[#9d8a5e]">
               The attacker is choosing the points on their phone. You can also choose here.
             </p>
-            <DuelChoice label={String} disabled={busy} onChoose={(points) => run(() => onUpdate({ ...duel, points }))} />
-          </div>
-        )}
-
-        {!started && ready && duel.points && !duel.needs_set && !duel.variant && !duel.high_stakes && (
-          <div className="flex flex-col gap-3">
-            <p className="text-center text-sm text-[#9d8a5e]">
-              The defender is picking a question on their phone. You can also pick here.
-            </p>
-            <DuelChoice label={duelLetter} disabled={busy} blocked={blockedDuelVariants(session, duel.set_id)} onChoose={(variant) => run(() => onUpdate({ ...duel, variant }))} />
+            <DuelStakeChoice disabled={busy} onChoose={(points) => run(() => onStake(points))} />
           </div>
         )}
 
@@ -242,18 +171,27 @@ export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onU
 
         {duel.variant && (
           <div className="rounded border border-[#7a5c1c] bg-[#0c0f18] px-4 py-3">
-            {chosenQuestion?.text ? (
+            {chosenQuestion ? (
               <>
                 <p className="text-xs uppercase tracking-wider text-[#9d8a5e]">
-                  {sets!.length > 1 && `${duelSetLabel(chosenSet!.name, sets!.indexOf(chosenSet!))} · `}Question {duelLetter(duel.variant)}
+                  {duelSetLabel(chosenSet!.name, sets!.indexOf(chosenSet!))}
                 </p>
-                <p className="mt-1 text-xl font-bold text-[#e8d5a0]">{chosenQuestion.text}</p>
+                <p className="mt-1 text-xl font-bold text-[#e8d5a0]">{chosenQuestion.text || 'Ask your own question'}</p>
+                {chosenQuestion.accepted_answers.length > 0 && (
+                  <p className="mt-2 text-sm text-[#9d8a5e]">Answer: {chosenQuestion.accepted_answers.join(' / ')}</p>
+                )}
               </>
+            ) : !duel.set_id ? (
+              <p className="text-center text-[#e8d5a0]">This quiz has no duel questions. Ask your own question out loud.</p>
+            ) : !sets && !setsFailed ? (
+              <p className="text-center text-sm text-[#9d8a5e]">Loading…</p>
             ) : (
-              <p className="text-center text-xl font-bold text-[#e8d5a0]">Question {duelLetter(duel.variant)}</p>
-            )}
-            {!!chosenQuestion?.accepted_answers.length && (
-              <p className="mt-2 text-sm text-[#9d8a5e]">Answer: {chosenQuestion.accepted_answers.join(' / ')}</p>
+              <p className="text-center text-sm text-[#9d8a5e]">
+                Could not load the question.{' '}
+                <button type="button" onClick={onRetrySets} className="underline underline-offset-2 hover:text-[#c8a84b]">
+                  Try again
+                </button>
+              </p>
             )}
           </div>
         )}
@@ -282,7 +220,7 @@ export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onU
                 key={id}
                 variant="secondary"
                 className="flex-1 gap-2"
-                disabled={busy || !sets}
+                disabled={busy}
                 onClick={() => reroll(slot)}
               >
                 <Dices className="h-4 w-4 shrink-0" /> Re-roll {slot === 0 ? 'attacker' : 'defender'}
@@ -296,7 +234,7 @@ export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onU
             variant="ghost"
             className="gap-2 self-center"
             disabled={busy}
-            onClick={() => run(() => onUpdate({ ...duel, duelist_ids: [], points: null, set_id: null, needs_set: false, variant: null, high_stakes: false, spin: null }))}
+            onClick={() => run(() => onUpdate({ ...duel, duelist_ids: [], points: null, set_id: null, variant: null, high_stakes: false, spin: null }))}
           >
             <RotateCcw className="h-4 w-4" /> Choose again
           </Button>

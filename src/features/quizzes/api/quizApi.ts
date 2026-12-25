@@ -349,18 +349,18 @@ export async function saveDuelSets(quizId: string, sets: DuelSet[], removedIds: 
   }
 }
 
-/** Sets which questions a player gets as the defender; null leaves it to the host */
-export async function assignDuelSet(sessionPlayerId: string, setId: string | null): Promise<void> {
+/** Sets which sets are drawn from when a player is the defender; none means any set */
+export async function assignDuelSets(sessionPlayerId: string, setIds: string[]): Promise<void> {
   const { error } = await supabase
     .from('session_players')
-    .update({ duel_set_id: setId })
+    .update({ duel_set_ids: setIds })
     .eq('id', sessionPlayerId)
   if (error) throw error
 }
 
-/** The host picks the question set for the current duel */
-export async function chooseDuelSet(sessionId: string, setId: string): Promise<void> {
-  const { error } = await supabase.rpc('choose_duel_set', { p_session_id: sessionId, p_set_id: setId })
+/** Chooses the stake for the attacker, which also draws the question */
+export async function stakeDuel(sessionId: string, points: number): Promise<void> {
+  const { error } = await supabase.rpc('stake_duel', { p_session_id: sessionId, p_points: points })
   if (error) throw error
 }
 
@@ -486,7 +486,7 @@ export async function fetchSessionPlayers(sessionId: string): Promise<SessionPla
     player_profile_id: p.player_profile_id,
     display_name: p.display_name,
     score: p.score,
-    duel_set_id: p.duel_set_id,
+    duel_set_ids: p.duel_set_ids,
     bonus_points: p.bonus_points ?? 0,
     joined_at: p.joined_at,
     avatar_url: p.player_profiles?.avatar_url ?? null,

@@ -36,8 +36,8 @@ export function HostSessionPage() {
     startQuestion,
     revealNextHint,
     updateDuel,
-    assignDuelSet,
-    chooseDuelSet,
+    assignDuelSets,
+    stakeDuel,
     startDuel,
     closeHighStakes,
     closeAnswers,
@@ -58,7 +58,7 @@ export function HostSessionPage() {
     queryFn: () => fetchDuelSets(session!.quiz_id),
     enabled: hasDuels && !!session?.quiz_id,
   })
-  // A single set needs no assigning: every defender gets it
+  // A single set needs no assigning: every question is drawn from it
   const canAssignDuelSets = hasDuels && (duelSets?.length ?? 0) > 1
 
   const currentQuestion: Question | undefined = questions?.find(
@@ -321,7 +321,7 @@ export function HostSessionPage() {
             </div>
             {canAssignDuelSets && players.length > 0 && (
               <div className="mb-6">
-                <DuelSetAssignments sets={duelSets!} players={players} onAssign={assignDuelSet} />
+                <DuelSetAssignments sets={duelSets!} players={players} onAssign={assignDuelSets} />
               </div>
             )}
             <Button
@@ -440,7 +440,7 @@ export function HostSessionPage() {
                 setsFailed={duelSetsFailed}
                 onRetrySets={() => void refetchDuelSets()}
                 onUpdate={updateDuel}
-                onChooseSet={chooseDuelSet}
+                onStake={stakeDuel}
                 onStart={startDuel}
                 onHighStakesResult={handleHighStakesResult}
               />
@@ -649,7 +649,7 @@ export function HostSessionPage() {
             </div>
             {canAssignDuelSets && !isFinished && players.length > 0 && (
               <div className="mt-6">
-                <DuelSetAssignments sets={duelSets!} players={players} onAssign={assignDuelSet} />
+                <DuelSetAssignments sets={duelSets!} players={players} onAssign={assignDuelSets} />
               </div>
             )}
           </Card>

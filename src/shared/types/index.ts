@@ -86,7 +86,7 @@ export interface DuelQuestion {
   accepted_answers: string[]
 }
 
-/** Duel questions belong to the quiz; the defender decides which set a duel uses */
+/** Duel questions belong to the quiz; a duel draws one from the defender's sets */
 export interface DuelSet {
   id: string
   /** Empty when unnamed; members only */
@@ -133,11 +133,9 @@ export interface DuelState {
   duelist_ids: string[]
   /** Stake of 1-3, chosen by the attacker */
   points: number | null
-  /** Question set being played; null when none is chosen yet or the quiz has none */
+  /** Set of the drawn question; null before the draw or when the quiz has no questions */
   set_id: string | null
-  /** The defender has to wait for the host to pick a set */
-  needs_set: boolean
-  /** Question 1-3 (A-C) of the set, chosen by the defender */
+  /** Drawn question 1-3 (A-C) of the set; filled in by the database with the stake */
   variant: number | null
   /** The attacker faces the quiz master for triple points; the defender is out */
   high_stakes: boolean
@@ -192,8 +190,8 @@ export interface SessionPlayer {
   score: number
   /** Cumulative ad-hoc adjustments (FOLLOW_UP/SPECIAL scoring + host points panel) */
   bonus_points: number
-  /** Duel questions this player gets as the defender, assigned by the host */
-  duel_set_id: string | null
+  /** Sets to draw from when this player is the defender; empty means any set */
+  duel_set_ids: string[]
   joined_at: string
   avatar_url: string | null
 }

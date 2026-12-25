@@ -17,17 +17,6 @@ export function duelSetLabel(name: string, index: number): string {
   return name.trim() || `Set ${index + 1}`
 }
 
-/** Questions (1-3) of a set that were already played in this session */
-export function usedDuelVariants(session: QuizSession, setId: string | null): number[] {
-  return DUEL_CHOICES.filter((variant) => session.duel_used.includes(`${setId}:${variant}`))
-}
-
-/** Questions the defender should not pick; once all are used up, they are free again */
-export function blockedDuelVariants(session: QuizSession, setId: string | null): number[] {
-  const used = usedDuelVariants(session, setId)
-  return used.length < DUEL_CHOICES.length ? used : []
-}
-
 /** Attacker and defender IDs, with the one the wheel is still deciding left blank */
 export function visibleDuelists(duel: DuelState | null, spinning: boolean): string[] {
   const ids = duel?.duelist_ids ?? []
@@ -64,6 +53,5 @@ export function getDuel(session: QuizSession): DuelState | null {
     ...duel,
     high_stakes: duel.high_stakes ?? false,
     set_id: duel.set_id ?? null,
-    needs_set: duel.needs_set ?? false,
   }
 }

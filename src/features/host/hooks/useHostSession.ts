@@ -1,6 +1,6 @@
 import { supabase } from '@/supabase/client'
 import type { DuelState, QuizSession, SessionPlayer } from '@/shared/types'
-import { assignDuelSet as saveDuelSetAssignment, chooseDuelSet as saveDuelSet, closeDuel, closeHighStakes as saveHighStakes, fetchSession, fetchSessionPlayers, startDuel as openDuel, updateSession } from '../../quizzes/api/quizApi'
+import { assignDuelSets as saveDuelSets, closeDuel, closeHighStakes as saveHighStakes, fetchSession, fetchSessionPlayers, stakeDuel as saveDuelStake, startDuel as openDuel, updateSession } from '../../quizzes/api/quizApi'
 import { broadcastEvent, subscribeToSession } from '../../sessions/api/realtimeApi'
 import { useEffect, useRef, useState } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -92,24 +92,24 @@ export function useHostSession(sessionId: string) {
     await reload()
   }
 
-  /** Decide which questions a player gets as the defender */
-  async function assignDuelSet(sessionPlayerId: string, setId: string | null) {
-    await saveDuelSetAssignment(sessionPlayerId, setId)
+  /** Decide which sets are drawn from when a player is the defender */
+  async function assignDuelSets(sessionPlayerId: string, setIds: string[]) {
+    await saveDuelSets(sessionPlayerId, setIds)
     await reload()
   }
 
-  /** Pick the question set for the current duel */
-  async function chooseDuelSet(setId: string) {
+  /** Choose the stake for the attacker, which also draws the question */
+  async function stakeDuel(points: number) {
     try {
-      await saveDuelSet(sessionId, setId)
+      await saveDuelStake(sessionId, points)
       await broadcastEvent(sessionId, { type: 'DUEL_UPDATED' })
     } finally {
-      // Also on failure: the duel may have moved on in the meantime
+      // Also on failure: the attacker may have been faster
       await reload()
     }
   }
 
-  /** Open answers for the two duelists on the given question (1-3 = A-C) */
+  /** Open answers for the two duelists on the drawn question */
   async function startDuel(variant: number) {
     try {
       await openDuel(sessionId, variant)
@@ -172,8 +172,8 @@ export function useHostSession(sessionId: string) {
     startQuestion,
     revealNextHint,
     updateDuel,
-    assignDuelSet,
-    chooseDuelSet,
+    assignDuelSets,
+    stakeDuel,
     startDuel,
     closeHighStakes,
     closeAnswers,

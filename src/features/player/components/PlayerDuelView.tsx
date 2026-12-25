@@ -1,11 +1,11 @@
 import { Button } from '@/shared/components/Button'
 import { Card } from '@/shared/components/Card'
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
-import { DuelChoice } from '@/shared/components/DuelChoice'
+import { DuelStakeChoice } from '@/shared/components/DuelStakeChoice'
 import { DuelVersus } from '@/shared/components/DuelVersus'
 import { DuelWheel } from '@/shared/components/DuelWheel'
 import { useDuelSpin } from '@/shared/hooks/useDuelSpin'
-import { attackerStake, blockedDuelVariants, duelLetter, duelTitle, getDuel, visibleDuelists } from '@/shared/lib/questions'
+import { attackerStake, duelTitle, getDuel, visibleDuelists } from '@/shared/lib/questions'
 import type { DuelState, QuizSession, SessionPlayer } from '@/shared/types'
 import { useState } from 'react'
 
@@ -26,9 +26,7 @@ function getStatus(duel: DuelState | null, visibleIds: string[], myId: string, a
     if (duel.started) return 'The duel is over'
     return attacker === myId ? 'The quiz master asks you a question — answer out loud' : 'The attacker takes on the quiz master!'
   }
-  if (duel.needs_set) return 'The host is choosing the questions…'
-  if (!duel.variant) return defender === myId ? 'Pick a question' : 'The defender is picking a question…'
-  if (!duel.started) return `Question ${duelLetter(duel.variant)} — listen to the host`
+  if (!duel.started) return 'Listen to the host’s question'
   if (!accepting) return 'The duel is over'
   return visibleIds.includes(myId) ? 'Answer now!' : 'The duel is on…'
 }
@@ -44,7 +42,6 @@ export function PlayerDuelView({ session, players, myPlayer, onChoose, onHighSta
   const visibleIds = visibleDuelists(duel, spinning)
   const bothKnown = visibleIds.length === 2 && !spinning
   const mustStake = bothKnown && visibleIds[0] === myPlayer.id && !duel?.points
-  const mustPick = bothKnown && visibleIds[1] === myPlayer.id && !!duel?.points && !duel.needs_set && !duel.variant && !duel.high_stakes
 
   const canGoHighStakes =
     !!duel?.points && !duel.started && !duel.high_stakes &&
@@ -75,8 +72,7 @@ export function PlayerDuelView({ session, players, myPlayer, onChoose, onHighSta
       <p className={(duel?.high_stakes ? visibleIds[0] === myPlayer.id : visibleIds.includes(myPlayer.id)) ? 'font-bold text-[#f0c040]' : 'text-[#9d8a5e]'}>
         {spinning ? 'Who will it be?' : getStatus(duel, visibleIds, myPlayer.id, session.accepting_answers)}
       </p>
-      {mustStake && <DuelChoice label={String} disabled={choosing} onChoose={(value) => run(() => onChoose(value))} />}
-      {mustPick && <DuelChoice label={duelLetter} disabled={choosing} blocked={blockedDuelVariants(session, duel.set_id)} onChoose={(value) => run(() => onChoose(value))} />}
+      {mustStake && <DuelStakeChoice disabled={choosing} onChoose={(value) => run(() => onChoose(value))} />}
       {canGoHighStakes && (
         <Button variant="secondary" size="lg" disabled={choosing} onClick={() => setConfirmingHighStakes(true)}>
           🔥 High-stakes (±{highStakesPoints})
