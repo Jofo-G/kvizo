@@ -79,11 +79,19 @@ export interface QuestionHint {
   points: number
 }
 
-/** One of a duel's A / B / C questions. Members only, never sent to players. */
+/** One of a duel set's A / B / C questions. Members only, never sent to players. */
 export interface DuelQuestion {
   position: number
   text: string
   accepted_answers: string[]
+}
+
+/** Duel questions belong to the quiz; the defender decides which set a duel uses */
+export interface DuelSet {
+  id: string
+  /** Empty when unnamed; members only */
+  name: string
+  questions: DuelQuestion[]
 }
 
 /** Portable, ID-free representation used for quiz JSON import/export. */
@@ -94,6 +102,7 @@ export interface QuizExport {
     description: string | null
   }
   questions: QuizExportQuestion[]
+  duel_sets: Array<Omit<DuelSet, 'id'>>
 }
 
 export interface QuizExportQuestion {
@@ -104,8 +113,6 @@ export interface QuizExportQuestion {
   options: Array<Pick<QuestionOption, 'position' | 'text' | 'is_correct'>>
   accepted_answers: string[]
   hints: Array<Pick<QuestionHint, 'position' | 'text' | 'points'>>
-  /** DUEL only */
-  duel_questions?: DuelQuestion[]
 }
 
 /** One wheel spin. The winner is decided up front so every client lands on it. */
@@ -126,7 +133,11 @@ export interface DuelState {
   duelist_ids: string[]
   /** Stake of 1-3, chosen by the attacker */
   points: number | null
-  /** Question 1-3 (A-C), chosen by the defender */
+  /** Question set being played; null when none is chosen yet or the quiz has none */
+  set_id: string | null
+  /** The defender has to wait for the host to pick a set */
+  needs_set: boolean
+  /** Question 1-3 (A-C) of the set, chosen by the defender */
   variant: number | null
   /** The attacker faces the quiz master for triple points; the defender is out */
   high_stakes: boolean
@@ -147,6 +158,8 @@ export interface QuizSession {
   current_question_started_at: string | null
   accepting_answers: boolean
   duel_state: DuelState | null
+  /** Duel questions already played, as "set_id:variant" */
+  duel_used: string[]
   started_at: string | null
   finished_at: string | null
   created_at: string
@@ -179,6 +192,8 @@ export interface SessionPlayer {
   score: number
   /** Cumulative ad-hoc adjustments (FOLLOW_UP/SPECIAL scoring + host points panel) */
   bonus_points: number
+  /** Duel questions this player gets as the defender, assigned by the host */
+  duel_set_id: string | null
   joined_at: string
   avatar_url: string | null
 }

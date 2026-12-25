@@ -1,5 +1,5 @@
 import { supabase } from '@/supabase/client'
-import type { AcceptedAnswer, Answer, DuelQuestion, FeaturedSession, Question, QuestionHint, QuestionOption, Quiz, QuizExport, QuizExportQuestion, QuizOwnerCandidate, QuizSession, SessionPlayer } from '@/shared/types'
+import type { AcceptedAnswer, Answer, DuelSet, FeaturedSession, Question, QuestionHint, QuestionOption, Quiz, QuizExport, QuizExportQuestion, QuizOwnerCandidate, QuizSession, SessionPlayer } from '@/shared/types'
 
 // ── Quizzes ────────────────────────────────────────────────
 
@@ -102,15 +102,15 @@ export async function deleteQuestion(questionId: string): Promise<void> {
 }
 
 export async function exportQuiz(quiz: Quiz, questions: Question[]): Promise<QuizExport> {
+  const duelSets = await fetchDuelSets(quiz.id)
   const exportedQuestions = await Promise.all(
     questions.map(async (question) => {
-      const [options, acceptedAnswers, hints, duelQuestions] = await Promise.all([
+      const [options, acceptedAnswers, hints] = await Promise.all([
         question.type === 'MULTIPLE_CHOICE' ? fetchOptions(question.id) : Promise.resolve([]),
         question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS'
           ? fetchAcceptedAnswers(question.id)
           : Promise.resolve([]),
         question.type === 'PROGRESSIVE_HINTS' ? fetchHints(question.id) : Promise.resolve([]),
-        question.type === 'DUEL' ? fetchDuelQuestions(question.id) : Promise.resolve(undefined),
       ])
 
       return {
@@ -121,7 +121,6 @@ export async function exportQuiz(quiz: Quiz, questions: Question[]): Promise<Qui
         options: options.map(({ position, text, is_correct }) => ({ position, text, is_correct })),
         accepted_answers: acceptedAnswers.map(({ answer }) => answer),
         hints: hints.map(({ position, text, points }) => ({ position, text, points })),
-        ...(duelQuestions && { duel_questions: duelQuestions }),
       } satisfies QuizExportQuestion
     }),
   )
@@ -130,6 +129,7 @@ export async function exportQuiz(quiz: Quiz, questions: Question[]): Promise<Qui
     version: 1,
     quiz: { name: quiz.name, description: quiz.description },
     questions: exportedQuestions,
+    duel_sets: duelSets.map(({ name, questions }) => ({ name, questions })),
   }
 }
 
@@ -314,22 +314,53 @@ export async function upsertHints(
   await replaceRows('question_hints', questionId, hints)
 }
 
-// ── Duel questions (A / B / C) ─────────────────────────────
+// ── Duel question sets (A / B / C) ─────────────────────────
 
-export async function fetchDuelQuestions(questionId: string): Promise<DuelQuestion[]> {
+export async function fetchDuelSets(quizId: string): Promise<DuelSet[]> {
   const { data, error } = await supabase
-    .from('duel_questions')
-    .select('position, text, accepted_answers')
-    .eq('question_id', questionId)
+    .from('duel_sets')
+    .select('id, name, questions:duel_questions(position, text, accepted_answers)')
+    .eq('quiz_id', quizId)
     .order('position')
+    .order('position', { referencedTable: 'duel_questions' })
   if (error) throw error
-  return data as DuelQuestion[]
+  return data as DuelSet[]
 }
 
-export async function upsertDuelQuestions(questionId: string, items: DuelQuestion[]): Promise<void> {
+/** Saves the sets in this order, then deletes the removed ones */
+export async function saveDuelSets(quizId: string, sets: DuelSet[], removedIds: string[]): Promise<void> {
+  if (sets.length > 0) {
+    const { error } = await supabase
+      .from('duel_sets')
+      .upsert(sets.map(({ id, name }, i) => ({ id, quiz_id: quizId, position: i + 1, name })))
+    if (error) throw error
+
+    const { error: questionsError } = await supabase
+      .from('duel_questions')
+      .upsert(
+        sets.flatMap(({ id, questions }) => questions.map((question) => ({ ...question, set_id: id }))),
+        { onConflict: 'set_id,position' },
+      )
+    if (questionsError) throw questionsError
+  }
+  if (removedIds.length > 0) {
+    const { error } = await supabase.from('duel_sets').delete().in('id', removedIds)
+    if (error) throw error
+  }
+}
+
+/** Sets which questions a player gets as the defender; null leaves it to the host */
+export async function assignDuelSet(sessionPlayerId: string, setId: string | null): Promise<void> {
   const { error } = await supabase
-    .from('duel_questions')
-    .upsert(items.map((item) => ({ ...item, question_id: questionId })), { onConflict: 'question_id,position' })
+    .from('session_players')
+    .update({ duel_set_id: setId })
+    .eq('id', sessionPlayerId)
+  if (error) throw error
+}
+
+/** The host picks the question set for the current duel */
+export async function chooseDuelSet(sessionId: string, setId: string): Promise<void> {
+  const { error } = await supabase.rpc('choose_duel_set', { p_session_id: sessionId, p_set_id: setId })
   if (error) throw error
 }
 
@@ -455,6 +486,7 @@ export async function fetchSessionPlayers(sessionId: string): Promise<SessionPla
     player_profile_id: p.player_profile_id,
     display_name: p.display_name,
     score: p.score,
+    duel_set_id: p.duel_set_id,
     bonus_points: p.bonus_points ?? 0,
     joined_at: p.joined_at,
     avatar_url: p.player_profiles?.avatar_url ?? null,

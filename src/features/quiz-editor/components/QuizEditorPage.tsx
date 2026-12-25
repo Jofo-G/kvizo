@@ -3,11 +3,12 @@ import { Card } from '@/shared/components/Card'
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
 import { Input } from '@/shared/components/Input'
 import { LoadingSpinner } from '@/shared/components/LoadingSpinner'
-import type { DuelQuestion, Question, QuestionType, QuizExportQuestion } from '@/shared/types'
+import type { DuelQuestion, Question, QuestionType, QuizExport, QuizExportQuestion } from '@/shared/types'
 import {
     createQuestion,
     deleteQuestion,
     exportQuiz,
+    fetchDuelSets,
     fetchQuestions,
     replaceQuizFromExport,
     updateQuestion,
@@ -18,6 +19,7 @@ import { ChevronLeft, Download, Plus, Upload } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import { BulkAddPanel } from './BulkAddPanel'
 import { useNavigate, useParams } from 'react-router-dom'
+import { DuelSetsEditor } from './DuelSetsEditor'
 import { QuestionEditor } from './QuestionEditor'
 
 type JsonRecord = Record<string, unknown>
@@ -49,6 +51,13 @@ export function QuizEditorPage() {
     queryFn: () => fetchQuestions(quizId!),
   })
 
+  const { data: duelSets } = useQuery({
+    queryKey: ['duel_sets', quizId],
+    queryFn: () => fetchDuelSets(quizId!),
+  })
+  // Changes on import, so that the sets editor starts over from the database
+  const [importCount, setImportCount] = useState(0)
+
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [editingMeta, setEditingMeta] = useState(false)
@@ -60,13 +69,13 @@ export function QuizEditorPage() {
   const [insertAt, setInsertAt] = useState<number | null>(null)
   const importInputRef = useRef<HTMLInputElement>(null)
 
-  // Each question saves itself; these save whatever is still outstanding
+  // Each question and the duel sets save themselves; these save whatever is still outstanding
   const flushersRef = useRef(new Map<string, () => Promise<boolean>>())
-  const registerFlush = useCallback((questionId: string, flush: () => Promise<boolean>) => {
+  const registerFlush = useCallback((key: string, flush: () => Promise<boolean>) => {
     const flushers = flushersRef.current
-    flushers.set(questionId, flush)
+    flushers.set(key, flush)
     return () => {
-      flushers.delete(questionId)
+      flushers.delete(key)
     }
   }, [])
 
@@ -200,7 +209,11 @@ export function QuizEditorPage() {
         onConfirm: async () => {
           setTransferring(true)
           try {
+            // A set saved after the import would come back next to the imported ones
+            if (!(await flushQuestions())) throw new Error('Some changes could not be saved. Please try again.')
             await replaceQuizFromExport(quizId!, importedQuiz)
+            setImportCount((n) => n + 1)
+            await qc.invalidateQueries({ queryKey: ['duel_sets', quizId] })
             await qc.invalidateQueries({ queryKey: ['quiz', quizId] })
             await qc.invalidateQueries({ queryKey: ['questions', quizId] })
             setConfirmation(null)
@@ -287,6 +300,11 @@ export function QuizEditorPage() {
               </div>
             </form>
           </Card>
+        )}
+
+        {/* Duel question sets, once the quiz has any use for them */}
+        {(questions?.some((q) => q.type === 'DUEL') || !!duelSets?.length) && (
+          <DuelSetsEditor key={importCount} quizId={quizId!} registerFlush={registerFlush} />
         )}
 
         {/* Questions */}
@@ -456,7 +474,7 @@ function InsertDivider({ isOpen, onToggle, onInsert }: InsertDividerProps) {
   )
 }
 
-function parseQuizExport(value: unknown) {
+function parseQuizExport(value: unknown): QuizExport {
   if (!isRecord(value) || value.version !== 1 || !isRecord(value.quiz) || !Array.isArray(value.questions)) {
     throw new Error('This is not a supported Kvizo quiz export.')
   }
@@ -468,7 +486,37 @@ function parseQuizExport(value: unknown) {
     version: 1 as const,
     quiz: { name: value.quiz.name.trim(), description: value.quiz.description },
     questions: value.questions.map((question, index) => parseQuestion(question, index)),
+    duel_sets: value.duel_sets === undefined ? parseOldDuelSets(value.questions) : parseDuelSets(value.duel_sets),
   }
+}
+
+function parseDuelSets(value: unknown): QuizExport['duel_sets'] {
+  if (!Array.isArray(value)) throw new Error('The duel question sets are invalid.')
+  return value.map((set, index) => {
+    if (!isRecord(set) || typeof set.name !== 'string' || !Array.isArray(set.questions) || !set.questions.every(isDuelQuestion)) {
+      throw new Error(`Duel question set ${index + 1} is invalid.`)
+    }
+    return { name: set.name, questions: set.questions }
+  })
+}
+
+/** Older exports keep A / B / C on each duel question; each duel that has any becomes a set */
+function parseOldDuelSets(questions: unknown[]): QuizExport['duel_sets'] {
+  return questions.flatMap((question, index) => {
+    if (!isRecord(question) || question.duel_questions === undefined) return []
+    const items = question.duel_questions
+    if (!Array.isArray(items) || !items.every(isDuelQuestion)) {
+      throw new Error(`Question ${index + 1} has an invalid duel question.`)
+    }
+    if (!items.some((item) => item.text.trim() || item.accepted_answers.length > 0)) return []
+    const label = typeof question.text === 'string' ? question.text.trim() : ''
+    return [{ name: label || `Duel Q${index + 1}`, questions: items }]
+  })
+}
+
+function isDuelQuestion(value: unknown): value is DuelQuestion {
+  return isRecord(value) && isPositiveInteger(value.position) && value.position <= 3 && typeof value.text === 'string' &&
+    Array.isArray(value.accepted_answers) && value.accepted_answers.every((answer) => typeof answer === 'string')
 }
 
 function parseQuestion(value: unknown, index: number): QuizExportQuestion {
@@ -489,11 +537,7 @@ function parseQuestion(value: unknown, index: number): QuizExportQuestion {
   const hints = parseItems<QuizExportQuestion['hints'][number]>(value.hints, index, 'hint', (hint) =>
     isRecord(hint) && isPositiveInteger(hint.position) && typeof hint.text === 'string' && isPositiveInteger(hint.points),
   )
-  const duelQuestions = value.duel_questions === undefined ? undefined : parseItems<DuelQuestion>(value.duel_questions, index, 'duel question', (item) =>
-    isRecord(item) && isPositiveInteger(item.position) && item.position <= 3 && typeof item.text === 'string' &&
-    Array.isArray(item.accepted_answers) && item.accepted_answers.every((answer) => typeof answer === 'string'),
-  )
-  return { type: value.type as QuestionType, text: value.text, default_points: value.default_points, negative_points: negativePoints, options, accepted_answers: acceptedAnswers, hints, ...(duelQuestions && { duel_questions: duelQuestions }) }
+  return { type: value.type as QuestionType, text: value.text, default_points: value.default_points, negative_points: negativePoints, options, accepted_answers: acceptedAnswers, hints }
 }
 
 function parseItems<T>(value: unknown, questionIndex: number, label: string, isValid: (item: unknown) => boolean): T[] {

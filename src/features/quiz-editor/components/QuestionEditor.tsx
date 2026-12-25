@@ -3,16 +3,13 @@ import { Card } from '@/shared/components/Card'
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
 import { Input } from '@/shared/components/Input'
 import { useAutosave } from '@/shared/hooks/useAutosave'
-import { DUEL_CHOICES, duelLetter } from '@/shared/lib/questions'
 import type { Question, QuestionHint, QuestionOption } from '@/shared/types'
 import {
     fetchAcceptedAnswers,
-    fetchDuelQuestions,
     fetchHints,
     fetchOptions,
     updateQuestion,
     upsertAcceptedAnswers,
-    upsertDuelQuestions,
     upsertHints,
     upsertOptions,
 } from '../../quizzes/api/quizApi'
@@ -35,8 +32,6 @@ interface Draft {
   acceptedRaw: string
   /** Progressive */
   hints: Array<Omit<QuestionHint, 'question_id'>>
-  /** Duel questions A / B / C, with accepted answers as one per line */
-  duelQuestions: Array<{ position: number; text: string; answersRaw: string }>
 }
 
 /** Loads the parts of a question that live in their own tables */
@@ -55,15 +50,6 @@ async function loadDetails(id: string, type: Question['type']): Promise<Partial<
       return {
         acceptedRaw: answers.map((a) => a.answer).join('\n'),
         hints: hints.map(({ id, position, text, points }) => ({ id, position, text, points })),
-      }
-    }
-    case 'DUEL': {
-      const saved = await fetchDuelQuestions(id)
-      return {
-        duelQuestions: DUEL_CHOICES.map((position) => {
-          const item = saved.find((s) => s.position === position)
-          return { position, text: item?.text ?? '', answersRaw: item?.accepted_answers.join('\n') ?? '' }
-        }),
       }
     }
     default:
@@ -108,9 +94,8 @@ export function QuestionEditor({
     options: [],
     acceptedRaw: '',
     hints: [],
-    duelQuestions: [],
   }))
-  const { text, defaultPoints, negativePoints, options, acceptedRaw, hints, duelQuestions } = draft
+  const { text, defaultPoints, negativePoints, options, acceptedRaw, hints } = draft
 
   // Nothing can be edited until the details are loaded, or a save could overwrite them
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -167,13 +152,6 @@ export function QuestionEditor({
     }
     if (question.type === 'PROGRESSIVE_HINTS' && value.hints !== saved.hints) {
       await upsertHints(question.id, value.hints)
-    }
-    if (question.type === 'DUEL' && value.duelQuestions !== saved.duelQuestions) {
-      await upsertDuelQuestions(question.id, value.duelQuestions.map(({ position, text, answersRaw }) => ({
-        position,
-        text: text.trim(),
-        accepted_answers: splitLines(answersRaw),
-      })))
     }
     savedRef.current = value
     qc.invalidateQueries({ queryKey: ['questions', quizId] })
@@ -388,31 +366,6 @@ export function QuestionEditor({
             </div>
           )}
 
-          {/* ── Duel questions A / B / C ───────────────────── */}
-          {question.type === 'DUEL' && duelQuestions.map((item, i) => {
-            const letter = duelLetter(item.position)
-            const update = (changes: Partial<typeof item>) =>
-              change({ duelQuestions: duelQuestions.map((d, j) => (j === i ? { ...d, ...changes } : d)) })
-            return (
-              <div key={item.position} className="flex flex-col gap-2">
-                <Input
-                  label={`Question ${letter}`}
-                  value={item.text}
-                  onChange={(e) => update({ text: e.target.value })}
-                  placeholder="Only you see this — read it out loud"
-                />
-                <textarea
-                  aria-label={`Accepted answers for question ${letter}`}
-                  className="w-full rounded border border-[#7a5c1c] bg-[#080a10] px-4 py-2.5 text-sm text-[#e8d5a0] placeholder-[#6b5e42] outline-none focus:border-[#c8a84b] transition-colors resize-none"
-                  rows={2}
-                  value={item.answersRaw}
-                  onChange={(e) => update({ answersRaw: e.target.value })}
-                  placeholder="Accepted answers, one per line"
-                />
-              </div>
-            )
-          })}
-
           {/* ── Progressive hints ──────────────────────────── */}
           {question.type === 'PROGRESSIVE_HINTS' && (
             <div className="flex flex-col gap-2">
@@ -491,7 +444,7 @@ export function QuestionEditor({
 
           {question.type === 'DUEL' && (
             <p className="text-xs text-[#4b9de0] rounded border border-[#4b9de0]/30 bg-[#0a121c] px-3 py-2">
-              ⚔ Duel — the host picks an attacker and a defender (or spins the wheel). The attacker stakes 1–3 points, the defender picks question A, B or C, and both answer. The attacker can go High-stakes instead: they face your own question instead of the defender, for triple points. The label above stays hidden from players until the duel starts.
+              ⚔ Duel — the host picks an attacker and a defender (or spins the wheel). The attacker stakes 1–3 points, the defender picks question A, B or C from their question set, and both answer. The sets are at the top of this page and shared by all duels. The attacker can go High-stakes instead: they face your own question instead of the defender, for triple points. The label above stays hidden from players until the duel starts.
             </p>
           )}
 

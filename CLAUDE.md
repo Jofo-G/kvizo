@@ -63,22 +63,24 @@ Scoring happens only in Postgres; never compute or write scores from the client.
 
 `current_hint_index` 0 means no hint shown yet; hint positions start at 1.
 
-**Duel rules:** the first duelist is the attacker, the second the defender. The attacker stakes 1-3 points, the defender picks question A, B or C (`duel_questions`, members only), the host reads it out and opens answers. The attacker gets +stake when correct, −stake when wrong. The defender gets −stake when both are correct, −(1 + stake) when only the attacker is, +1 when only the defender is, and −1 when both are wrong. A missing answer counts as wrong. Points are settled only when the host closes the duel, and re-settled for both players on an override.
+**Duel rules:** the first duelist is the attacker, the second the defender. The attacker stakes 1-3 points, the defender picks question A, B or C of the set being played, the host reads it out and opens answers. The attacker gets +stake when correct, −stake when wrong. The defender gets −stake when both are correct, −(1 + stake) when only the attacker is, +1 when only the defender is, and −1 when both are wrong. A missing answer counts as wrong. Points are settled only when the host closes the duel, and re-settled for both players on an override.
+
+**Duel question sets** (`duel_sets` with `duel_questions` A-C, members only) belong to the quiz; a `DUEL` question is just a placeholder. When the defender is decided, the host's client loads the set assigned to them (`session_players.duel_set_id`, chosen in the lobby or the settings panel), or the quiz's only set. Otherwise it sets `needs_set` and the defender waits until the host picks one (`choose_duel_set`). A quiz without sets still works: the host reads out questions of their own. `quiz_sessions.duel_used` lists the questions already played; the UI blocks them until all three of a set are used.
 
 **High-stakes:** after choosing the stake and until answers open, the attacker (only them) may call `use_high_stakes` to face the quiz master instead of the defender. The host asks a question out loud and marks it right or wrong (`close_high_stakes`); nobody types an answer. The attacker gets ±3× the stake and the defender 0, with no answer row. There is no limit on how often a player can do this.
 
-**Duels** keep their live state in `quiz_sessions.duel_state` (duelists, stake, question, current wheel spin). It is only valid when its `question_id` is the current question, so read it through `getDuel()`. The host's client decides the spin result up front and saves it; every client then animates its own wheel to that result, and `useDuelSpin` keeps the winner hidden until the wheel stops.
+**Duels** keep their live state in `quiz_sessions.duel_state` (duelists, stake, set, question, current wheel spin). It is only valid when its `question_id` is the current question, so read it through `getDuel()`. The host's client decides the spin result up front and saves it; every client then animates its own wheel to that result, and `useDuelSpin` keeps the winner hidden until the wheel stops.
 
 **Adding a question type** touches the `questions_type_check` constraint (new migration), `QuestionType`, the quiz editor and `BulkAddPanel`, import validation in `QuizEditorPage`, `PlayerQuestionView`, and `HostSessionPage`. The "does this type accept answers" check lives in `opensOnStart()` (`src/shared/lib/questions.ts`) for the host, but is still repeated inline as `!== 'FOLLOW_UP' && ...` in the editor, `quizApi.ts` and `PlayerQuestionView`; search for it.
 
-**The question editor autosaves** (`useAutosave`): route every edit in `QuestionEditor` through `change()`, and call `flushQuestions()` in `QuizEditorPage` before anything that reads questions back from the database or leaves the page.
+**The question editor autosaves** (`useAutosave`): route every edit in `QuestionEditor` and `DuelSetsEditor` through `change()`, and call `flushQuestions()` in `QuizEditorPage` before anything that reads questions back from the database or leaves the page.
 
 **Adding a question field** also means updating `exportQuiz`, the `QuizExport` types and the `replace_quiz_from_export` function, or it is lost on JSON import/export.
 
 ## Database changes
 
-- Add a new numbered file (`023_...sql`); don't edit old migrations. There is no Supabase CLI config here, so migrations are not applied automatically: tell the user when one needs to be run.
-- To change a function, start from its **latest** definition. `submit_answer` is redefined in 001, 013, 014, 017 and 018, `override_answer` in 001, 013, 017 and 018, `replace_quiz_from_export` in 010, 013 and 018, `settle_duel` in 018, 019 and 020, `choose_in_duel` and `start_duel` in 018 and 020, `use_high_stakes` and `close_high_stakes` in 020 and 021; copying an older one silently drops features.
+- Add a new numbered file (`024_...sql`); don't edit old migrations. There is no Supabase CLI config here, so migrations are not applied automatically: tell the user when one needs to be run.
+- To change a function, start from its **latest** definition. `submit_answer` is redefined in 001, 013, 014, 017, 018 and 023, `override_answer` in 001, 013, 017 and 018, `replace_quiz_from_export` in 010, 013, 018 and 023, `settle_duel` in 018, 019 and 020, `choose_in_duel` and `start_duel` in 018, 020 and 023, `use_high_stakes` and `close_high_stakes` in 020 and 021; copying an older one silently drops features.
 - New tables need both RLS policies and explicit grants. RPCs used by players or public pages need `grant execute ... to anon`.
 - `SECURITY DEFINER` functions bypass RLS, so each must do its own check (`is_quiz_member`, `is_admin` or the player token).
 - Never expose correct answers to players: they read options from the `question_options_safe` view, not `question_options`.

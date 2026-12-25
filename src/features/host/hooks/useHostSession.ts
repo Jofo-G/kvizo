@@ -1,6 +1,6 @@
 import { supabase } from '@/supabase/client'
 import type { DuelState, QuizSession, SessionPlayer } from '@/shared/types'
-import { closeDuel, closeHighStakes as saveHighStakes, fetchSession, fetchSessionPlayers, startDuel as openDuel, updateSession } from '../../quizzes/api/quizApi'
+import { assignDuelSet as saveDuelSetAssignment, chooseDuelSet as saveDuelSet, closeDuel, closeHighStakes as saveHighStakes, fetchSession, fetchSessionPlayers, startDuel as openDuel, updateSession } from '../../quizzes/api/quizApi'
 import { broadcastEvent, subscribeToSession } from '../../sessions/api/realtimeApi'
 import { useEffect, useRef, useState } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -92,6 +92,23 @@ export function useHostSession(sessionId: string) {
     await reload()
   }
 
+  /** Decide which questions a player gets as the defender */
+  async function assignDuelSet(sessionPlayerId: string, setId: string | null) {
+    await saveDuelSetAssignment(sessionPlayerId, setId)
+    await reload()
+  }
+
+  /** Pick the question set for the current duel */
+  async function chooseDuelSet(setId: string) {
+    try {
+      await saveDuelSet(sessionId, setId)
+      await broadcastEvent(sessionId, { type: 'DUEL_UPDATED' })
+    } finally {
+      // Also on failure: the duel may have moved on in the meantime
+      await reload()
+    }
+  }
+
   /** Open answers for the two duelists on the given question (1-3 = A-C) */
   async function startDuel(variant: number) {
     try {
@@ -155,6 +172,8 @@ export function useHostSession(sessionId: string) {
     startQuestion,
     revealNextHint,
     updateDuel,
+    assignDuelSet,
+    chooseDuelSet,
     startDuel,
     closeHighStakes,
     closeAnswers,

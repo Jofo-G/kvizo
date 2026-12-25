@@ -5,12 +5,14 @@ import { LoadingSpinner } from '@/shared/components/LoadingSpinner'
 import {
   adjustPlayerScore,
   fetchAnswersForQuestion,
+  fetchDuelSets,
   fetchOptions,
   fetchQuestions,
 } from '../../quizzes/api/quizApi'
 import { useHostSession } from '../hooks/useHostSession'
 import { AnswerReview } from './AnswerReview'
 import { DuelPanel } from './DuelPanel'
+import { DuelSetAssignments } from './DuelSetAssignments'
 import { supabase } from '@/supabase/client'
 import { getDuel, opensOnStart } from '@/shared/lib/questions'
 import type { Answer, Question } from '@/shared/types'
@@ -34,6 +36,8 @@ export function HostSessionPage() {
     startQuestion,
     revealNextHint,
     updateDuel,
+    assignDuelSet,
+    chooseDuelSet,
     startDuel,
     closeHighStakes,
     closeAnswers,
@@ -47,6 +51,15 @@ export function HostSessionPage() {
     queryFn: () => fetchQuestions(session!.quiz_id),
     enabled: !!session?.quiz_id,
   })
+
+  const hasDuels = !!questions?.some((q) => q.type === 'DUEL')
+  const { data: duelSets, isError: duelSetsFailed, refetch: refetchDuelSets } = useQuery({
+    queryKey: ['duel_sets', session?.quiz_id],
+    queryFn: () => fetchDuelSets(session!.quiz_id),
+    enabled: hasDuels && !!session?.quiz_id,
+  })
+  // A single set needs no assigning: every defender gets it
+  const canAssignDuelSets = hasDuels && (duelSets?.length ?? 0) > 1
 
   const currentQuestion: Question | undefined = questions?.find(
     (q) => q.id === session?.current_question_id,
@@ -241,7 +254,7 @@ export function HostSessionPage() {
           </div>
           <button
             onClick={() => setShowAdminPanel(true)}
-            title="Adjust player points"
+            title={canAssignDuelSets ? 'Adjust player points and duel sets' : 'Adjust player points'}
             className="shrink-0 rounded border border-[#7a5c1c] bg-[#10131e] p-2 text-[#9d8a5e] transition-all hover:border-[#c8a84b] hover:text-[#c8a84b] hover:shadow-[0_0_10px_rgba(200,168,75,0.3)]"
           >
             <Settings className="h-5 w-5" />
@@ -306,6 +319,11 @@ export function HostSessionPage() {
                 </div>
               ))}
             </div>
+            {canAssignDuelSets && players.length > 0 && (
+              <div className="mb-6">
+                <DuelSetAssignments sets={duelSets!} players={players} onAssign={assignDuelSet} />
+              </div>
+            )}
             <Button
               size="lg"
               className="w-full"
@@ -418,7 +436,11 @@ export function HostSessionPage() {
                 key={session.current_question_id}
                 session={session}
                 players={players}
+                sets={duelSets}
+                setsFailed={duelSetsFailed}
+                onRetrySets={() => void refetchDuelSets()}
                 onUpdate={updateDuel}
+                onChooseSet={chooseDuelSet}
                 onStart={startDuel}
                 onHighStakesResult={handleHighStakesResult}
               />
@@ -625,6 +647,11 @@ export function HostSessionPage() {
                 <p className="text-sm text-center text-[#9d8a5e] py-4">No players yet</p>
               )}
             </div>
+            {canAssignDuelSets && !isFinished && players.length > 0 && (
+              <div className="mt-6">
+                <DuelSetAssignments sets={duelSets!} players={players} onAssign={assignDuelSet} />
+              </div>
+            )}
           </Card>
         </div>
       )}
