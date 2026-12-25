@@ -15,7 +15,7 @@ import {
 import { useQuiz, useUpdateQuiz } from '../../quizzes/hooks/useQuizzes'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, Download, Plus, Upload } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { BulkAddPanel } from './BulkAddPanel'
 import { useNavigate, useParams } from 'react-router-dom'
 import { QuestionEditor } from './QuestionEditor'
@@ -59,6 +59,34 @@ export function QuizEditorPage() {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const [insertAt, setInsertAt] = useState<number | null>(null)
   const importInputRef = useRef<HTMLInputElement>(null)
+
+  // Each question saves itself; these save whatever is still outstanding
+  const flushersRef = useRef(new Map<string, () => Promise<boolean>>())
+  const registerFlush = useCallback((questionId: string, flush: () => Promise<boolean>) => {
+    const flushers = flushersRef.current
+    flushers.set(questionId, flush)
+    return () => {
+      flushers.delete(questionId)
+    }
+  }, [])
+
+  async function flushQuestions(): Promise<boolean> {
+    const results = await Promise.all([...flushersRef.current.values()].map((flush) => flush()))
+    return results.every(Boolean)
+  }
+
+  async function leave() {
+    const target = `/quizzes/${quizId}`
+    if (await flushQuestions()) {
+      navigate(target)
+      return
+    }
+    setConfirmation({
+      message: 'Some changes could not be saved. Leave and lose them?',
+      confirmLabel: 'Leave',
+      onConfirm: () => navigate(target),
+    })
+  }
 
   // Init local state from loaded quiz
   const displayName = quiz?.name ?? ''
@@ -144,7 +172,12 @@ export function QuizEditorPage() {
     if (!quiz) return
     setTransferError(null)
     setTransferring(true)
-    exportQuiz(quiz, questions ?? [])
+    flushQuestions()
+      .then((saved) => {
+        if (!saved) throw new Error('Unsaved changes')
+        return fetchQuestions(quizId!)
+      })
+      .then((latest) => exportQuiz(quiz, latest))
       .then((data) => {
         const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
         const link = document.createElement('a')
@@ -196,7 +229,7 @@ export function QuizEditorPage() {
       <header className="border-b border-[#7a5c1c] bg-[#0c0f18]/90 backdrop-blur-sm shadow-[0_2px_15px_rgba(200,168,75,0.1)]">
         <div className="mx-auto flex max-w-4xl items-center gap-4 px-4 py-4">
           <button
-            onClick={() => navigate(`/quizzes/${quizId}`)}
+            onClick={() => void leave()}
             className="text-[#9d8a5e] hover:text-[#c8a84b] transition-colors"
           >
             <ChevronLeft className="h-5 w-5" />
@@ -319,6 +352,7 @@ export function QuizEditorPage() {
                     onMoveUp={() => swapPositions(q, questions[i - 1])}
                     onMoveDown={() => swapPositions(q, questions[i + 1])}
                     isFirst={i === 0}
+                    registerFlush={registerFlush}
                     isLast={i === (questions?.length ?? 1) - 1}
                   />
                 </div>

@@ -225,6 +225,25 @@ export async function bulkCreateQuestions(
   }
 }
 
+/**
+ * Makes `rows` the question's only rows. Rows keep their IDs, which players' answers refer to,
+ * and removals come last so that a failure never loses anything.
+ */
+async function replaceRows(
+  table: 'question_options' | 'question_hints',
+  questionId: string,
+  rows: Array<{ id: string }>,
+): Promise<void> {
+  if (rows.length > 0) {
+    const { error } = await supabase.from(table).upsert(rows.map((row) => ({ ...row, question_id: questionId })))
+    if (error) throw error
+  }
+  let removal = supabase.from(table).delete().eq('question_id', questionId)
+  if (rows.length > 0) removal = removal.not('id', 'in', `(${rows.map((row) => row.id).join(',')})`)
+  const { error } = await removal
+  if (error) throw error
+}
+
 // ── Question options ───────────────────────────────────────
 
 export async function fetchOptions(questionId: string): Promise<QuestionOption[]> {
@@ -239,15 +258,9 @@ export async function fetchOptions(questionId: string): Promise<QuestionOption[]
 
 export async function upsertOptions(
   questionId: string,
-  options: Array<Omit<QuestionOption, 'id' | 'question_id'>>,
+  options: Array<Omit<QuestionOption, 'question_id'>>,
 ): Promise<void> {
-  // Delete existing then re-insert for simplicity
-  await supabase.from('question_options').delete().eq('question_id', questionId)
-  if (options.length === 0) return
-  const { error } = await supabase.from('question_options').insert(
-    options.map((o) => ({ ...o, question_id: questionId })),
-  )
-  if (error) throw error
+  await replaceRows('question_options', questionId, options)
 }
 
 // ── Accepted answers ───────────────────────────────────────
@@ -264,16 +277,22 @@ export async function fetchAcceptedAnswers(questionId: string): Promise<Accepted
 }
 
 export async function upsertAcceptedAnswers(questionId: string, answers: string[]): Promise<void> {
-  await supabase.from('accepted_answers').delete().eq('question_id', questionId)
-  if (answers.length === 0) return
-  const { error } = await supabase.from('accepted_answers').insert(
-    answers.map((a) => ({
-      question_id: questionId,
-      answer: a,
-      normalized_answer: normalizeAnswer(a),
-    })),
-  )
-  if (error) throw error
+  // Insert before deleting the old rows, so that a failure never loses anything
+  const previous = await fetchAcceptedAnswers(questionId)
+  if (answers.length > 0) {
+    const { error } = await supabase.from('accepted_answers').insert(
+      answers.map((a) => ({
+        question_id: questionId,
+        answer: a,
+        normalized_answer: normalizeAnswer(a),
+      })),
+    )
+    if (error) throw error
+  }
+  if (previous.length > 0) {
+    const { error } = await supabase.from('accepted_answers').delete().in('id', previous.map((a) => a.id))
+    if (error) throw error
+  }
 }
 
 // ── Question hints ─────────────────────────────────────────
@@ -290,14 +309,9 @@ export async function fetchHints(questionId: string): Promise<QuestionHint[]> {
 
 export async function upsertHints(
   questionId: string,
-  hints: Array<Omit<QuestionHint, 'id' | 'question_id'>>,
+  hints: Array<Omit<QuestionHint, 'question_id'>>,
 ): Promise<void> {
-  await supabase.from('question_hints').delete().eq('question_id', questionId)
-  if (hints.length === 0) return
-  const { error } = await supabase.from('question_hints').insert(
-    hints.map((h) => ({ ...h, question_id: questionId })),
-  )
-  if (error) throw error
+  await replaceRows('question_hints', questionId, hints)
 }
 
 // ── Duel questions (A / B / C) ─────────────────────────────

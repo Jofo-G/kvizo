@@ -2,8 +2,9 @@ import { Button } from '@/shared/components/Button'
 import { Card } from '@/shared/components/Card'
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
 import { Input } from '@/shared/components/Input'
+import { useAutosave } from '@/shared/hooks/useAutosave'
 import { DUEL_CHOICES, duelLetter } from '@/shared/lib/questions'
-import type { AcceptedAnswer, Question, QuestionHint, QuestionOption } from '@/shared/types'
+import type { Question, QuestionHint, QuestionOption } from '@/shared/types'
 import {
     fetchAcceptedAnswers,
     fetchDuelQuestions,
@@ -16,11 +17,63 @@ import {
     upsertOptions,
 } from '../../quizzes/api/quizApi'
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
 function splitLines(raw: string): string[] {
   return raw.split('\n').map((l) => l.trim()).filter(Boolean)
+}
+
+/** Everything editable about a question */
+interface Draft {
+  text: string
+  defaultPoints: number
+  negativePoints: number
+  /** Multiple choice */
+  options: Array<Omit<QuestionOption, 'question_id'>>
+  /** Open and progressive, one per line */
+  acceptedRaw: string
+  /** Progressive */
+  hints: Array<Omit<QuestionHint, 'question_id'>>
+  /** Duel questions A / B / C, with accepted answers as one per line */
+  duelQuestions: Array<{ position: number; text: string; answersRaw: string }>
+}
+
+/** Loads the parts of a question that live in their own tables */
+async function loadDetails(id: string, type: Question['type']): Promise<Partial<Draft>> {
+  switch (type) {
+    case 'MULTIPLE_CHOICE': {
+      const options = await fetchOptions(id)
+      return { options: options.map(({ id, position, text, is_correct }) => ({ id, position, text, is_correct })) }
+    }
+    case 'OPEN': {
+      const answers = await fetchAcceptedAnswers(id)
+      return { acceptedRaw: answers.map((a) => a.answer).join('\n') }
+    }
+    case 'PROGRESSIVE_HINTS': {
+      const [answers, hints] = await Promise.all([fetchAcceptedAnswers(id), fetchHints(id)])
+      return {
+        acceptedRaw: answers.map((a) => a.answer).join('\n'),
+        hints: hints.map(({ id, position, text, points }) => ({ id, position, text, points })),
+      }
+    }
+    case 'DUEL': {
+      const saved = await fetchDuelQuestions(id)
+      return {
+        duelQuestions: DUEL_CHOICES.map((position) => {
+          const item = saved.find((s) => s.position === position)
+          return { position, text: item?.text ?? '', answersRaw: item?.accepted_answers.join('\n') ?? '' }
+        }),
+      }
+    }
+    default:
+      return {}
+  }
+}
+
+/** Numbers rows 1, 2, 3… so that removing one leaves no gap */
+function renumber<T extends { position: number }>(rows: T[]): T[] {
+  return rows.map((row, i) => ({ ...row, position: i + 1 }))
 }
 
 interface Props {
@@ -31,6 +84,8 @@ interface Props {
   onMoveDown: () => void
   isFirst: boolean
   isLast: boolean
+  /** Lets the page save outstanding edits; returns a cleanup function */
+  registerFlush: (questionId: string, flush: () => Promise<boolean>) => () => void
 }
 
 export function QuestionEditor({
@@ -41,86 +96,100 @@ export function QuestionEditor({
   onMoveDown,
   isFirst,
   isLast,
+  registerFlush,
 }: Props) {
   const qc = useQueryClient()
   const [collapsed, setCollapsed] = useState(true)
-  const [text, setText] = useState(question.text ?? '')
-  const [defaultPoints, setDefaultPoints] = useState(question.default_points ?? 1)
-  const [negativePoints, setNegativePoints] = useState(question.negative_points ?? 0)
-  const [saving, setSaving] = useState(false)
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false)
+  const [draft, setDraft] = useState<Draft>(() => ({
+    text: question.text ?? '',
+    defaultPoints: question.default_points ?? 1,
+    negativePoints: question.negative_points ?? 0,
+    options: [],
+    acceptedRaw: '',
+    hints: [],
+    duelQuestions: [],
+  }))
+  const { text, defaultPoints, negativePoints, options, acceptedRaw, hints, duelQuestions } = draft
 
-  // Multiple choice options
-  const [options, setOptions] = useState<Array<Omit<QuestionOption, 'id' | 'question_id'>>>([])
-  // Open / Progressive accepted answers
-  const [acceptedRaw, setAcceptedRaw] = useState('')
-  // Progressive hints
-  const [hints, setHints] = useState<Array<Omit<QuestionHint, 'id' | 'question_id'>>>([])
-  // Duel questions A / B / C, with accepted answers as one per line
-  const [duelQuestions, setDuelQuestions] = useState(
-    DUEL_CHOICES.map((position) => ({ position: position as number, text: '', answersRaw: '' })),
-  )
+  // Nothing can be edited until the details are loaded, or a save could overwrite them
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  // What the database holds, so that a save only touches the tables that changed
+  const savedRef = useRef<Partial<Draft>>({})
+
+  const { status, schedule, flush } = useAutosave(save)
 
   useEffect(() => {
-    if (question.type === 'MULTIPLE_CHOICE') {
-      fetchOptions(question.id).then((opts) =>
-        setOptions(opts.map(({ position, text, is_correct }) => ({ position, text, is_correct }))),
-      )
-    } else if (question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS') {
-      fetchAcceptedAnswers(question.id).then((aa: AcceptedAnswer[]) =>
-        setAcceptedRaw(aa.map((a) => a.answer).join('\n')),
-      )
+    let stale = false
+    loadDetails(question.id, question.type).then(
+      (details) => {
+        if (stale) return
+        savedRef.current = details
+        setDraft((d) => ({ ...d, ...details }))
+        setLoadState('ready')
+      },
+      () => {
+        if (!stale) setLoadState('error')
+      },
+    )
+    return () => {
+      stale = true
     }
-    if (question.type === 'DUEL') {
-      fetchDuelQuestions(question.id).then((saved) =>
-        setDuelQuestions(DUEL_CHOICES.map((position) => {
-          const item = saved.find((s) => s.position === position)
-          return { position, text: item?.text ?? '', answersRaw: item?.accepted_answers.join('\n') ?? '' }
-        })),
-      )
-    }
-    if (question.type === 'PROGRESSIVE_HINTS') {
-      fetchHints(question.id).then((h) =>
-        setHints(h.map(({ position, text, points }) => ({ position, text, points }))),
-      )
-    }
-  }, [question.id, question.type])
+  }, [question.id, question.type, loadAttempt])
 
-  async function save() {
-    setSaving(true)
-    try {
-      await updateQuestion(question.id, {
-        text: text || null,
-        default_points: question.type !== 'FOLLOW_UP' && question.type !== 'PAUSE' && question.type !== 'SPECIAL' && question.type !== 'DUEL' ? defaultPoints : null,
-        negative_points: question.type === 'MULTIPLE_CHOICE' || question.type === 'OPEN' ? negativePoints : 0,
-      })
-      if (question.type === 'MULTIPLE_CHOICE') {
-        await upsertOptions(question.id, options)
-      } else if (question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS') {
-        await upsertAcceptedAnswers(question.id, splitLines(acceptedRaw))
-      } else if (question.type === 'DUEL') {
-        await upsertDuelQuestions(question.id, duelQuestions.map(({ position, text, answersRaw }) => ({
-          position,
-          text: text.trim(),
-          accepted_answers: splitLines(answersRaw),
-        })))
-      }
-      if (question.type === 'PROGRESSIVE_HINTS') {
-        await upsertHints(question.id, hints)
-      }
-      qc.invalidateQueries({ queryKey: ['questions', quizId] })
-      setCollapsed(true)
-    } finally {
-      setSaving(false)
+  useEffect(() => registerFlush(question.id, flush), [registerFlush, question.id, flush])
+
+  function change(changes: Partial<Draft>) {
+    const next = { ...draft, ...changes }
+    setDraft(next)
+    schedule(next)
+  }
+
+  async function save(value: Draft) {
+    const saved = savedRef.current
+    const fields = {
+      text: value.text || null,
+      default_points: question.type !== 'FOLLOW_UP' && question.type !== 'PAUSE' && question.type !== 'SPECIAL' && question.type !== 'DUEL' ? value.defaultPoints : null,
+      negative_points: question.type === 'MULTIPLE_CHOICE' || question.type === 'OPEN' ? value.negativePoints : 0,
     }
+    // Update the cache first, so that reopening the page never starts from the old text
+    qc.setQueryData<Question[]>(['questions', quizId], (questions) =>
+      questions?.map((q) => (q.id === question.id ? { ...q, ...fields } : q)),
+    )
+    await updateQuestion(question.id, fields)
+
+    if (question.type === 'MULTIPLE_CHOICE' && value.options !== saved.options) {
+      await upsertOptions(question.id, value.options)
+    }
+    if ((question.type === 'OPEN' || question.type === 'PROGRESSIVE_HINTS') && value.acceptedRaw !== saved.acceptedRaw) {
+      await upsertAcceptedAnswers(question.id, splitLines(value.acceptedRaw))
+    }
+    if (question.type === 'PROGRESSIVE_HINTS' && value.hints !== saved.hints) {
+      await upsertHints(question.id, value.hints)
+    }
+    if (question.type === 'DUEL' && value.duelQuestions !== saved.duelQuestions) {
+      await upsertDuelQuestions(question.id, value.duelQuestions.map(({ position, text, answersRaw }) => ({
+        position,
+        text: text.trim(),
+        accepted_answers: splitLines(answersRaw),
+      })))
+    }
+    savedRef.current = value
+    qc.invalidateQueries({ queryKey: ['questions', quizId] })
+  }
+
+  function toggleCollapsed() {
+    if (!collapsed) void flush()
+    setCollapsed(!collapsed)
   }
 
   function addOption() {
-    setOptions([...options, { position: options.length + 1, text: '', is_correct: false }])
+    change({ options: renumber([...options, { id: crypto.randomUUID(), position: 0, text: '', is_correct: false }]) })
   }
 
   function addHint() {
-    setHints([...hints, { position: hints.length + 1, text: '', points: 1 }])
+    change({ hints: renumber([...hints, { id: crypto.randomUUID(), position: 0, text: '', points: 1 }]) })
   }
 
   return (
@@ -128,7 +197,7 @@ export function QuestionEditor({
       {/* Header – click to expand/collapse */}
       <div
         className="flex items-center justify-between cursor-pointer"
-        onClick={() => setCollapsed((c) => !c)}
+        onClick={toggleCollapsed}
       >
         <span className={`text-sm font-semibold uppercase tracking-wide ${
           question.type === 'FOLLOW_UP'
@@ -172,14 +241,41 @@ export function QuestionEditor({
         onCancel={() => setShowDeleteConfirmation(false)}
       />
 
-      {!collapsed && (
+      {status === 'error' && (
+        <p role="alert" className="rounded border border-red-500/50 bg-red-950/40 px-3 py-2 text-sm text-red-200">
+          Your changes are not saved yet. Retrying…{' '}
+          <button type="button" onClick={() => void flush()} className="underline underline-offset-2 hover:text-white">
+            Try now
+          </button>
+        </p>
+      )}
+
+      {!collapsed && loadState === 'loading' && <p className="text-sm text-[#9d8a5e]">Loading…</p>}
+
+      {!collapsed && loadState === 'error' && (
+        <p role="alert" className="text-sm text-red-200">
+          Could not load this question.{' '}
+          <button
+            type="button"
+            onClick={() => {
+              setLoadState('loading')
+              setLoadAttempt((n) => n + 1)
+            }}
+            className="underline underline-offset-2 hover:text-white"
+          >
+            Try again
+          </button>
+        </p>
+      )}
+
+      {!collapsed && loadState === 'ready' && (
         <div className="flex flex-col gap-5">
 
           {/* ── Label ──────────────────────────────────────── */}
           <Input
             label="Question label"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => change({ text: e.target.value })}
             placeholder="Short text shown in-app (optional)"
           />
 
@@ -195,7 +291,7 @@ export function QuestionEditor({
                       type="number"
                       min={1}
                       value={defaultPoints}
-                      onChange={(e) => setDefaultPoints(Number(e.target.value))}
+                      onChange={(e) => change({ defaultPoints: Number(e.target.value) })}
                       className="w-16 rounded border border-[#7a5c1c] bg-[#080a10] px-2 py-1 text-sm text-[#e8d5a0] outline-none focus:border-[#c8a84b] transition-colors text-center"
                     />
                   </label>
@@ -205,7 +301,7 @@ export function QuestionEditor({
                       type="number"
                       min={0}
                       value={negativePoints}
-                      onChange={(e) => setNegativePoints(Number(e.target.value))}
+                      onChange={(e) => change({ negativePoints: Number(e.target.value) })}
                       className="w-16 rounded border border-[#7a5c1c] bg-[#080a10] px-2 py-1 text-sm text-[#e8d5a0] outline-none focus:border-[#c8a84b] transition-colors text-center"
                     />
                   </label>
@@ -213,14 +309,14 @@ export function QuestionEditor({
               </div>
               <div className="flex flex-col gap-1.5">
                 {options.map((opt, i) => (
-                  <div key={i} className="flex items-center gap-2">
+                  <div key={opt.id} className="flex items-center gap-2">
                     <input
                       type="checkbox"
                       checked={opt.is_correct}
                       onChange={(e) => {
                         const next = [...options]
                         next[i] = { ...next[i], is_correct: e.target.checked }
-                        setOptions(next)
+                        change({ options: next })
                       }}
                       className="h-4 w-4 shrink-0 accent-[#c8a84b]"
                       title="Mark as correct"
@@ -232,11 +328,11 @@ export function QuestionEditor({
                       onChange={(e) => {
                         const next = [...options]
                         next[i] = { ...next[i], text: e.target.value }
-                        setOptions(next)
+                        change({ options: next })
                       }}
                     />
                     <button
-                      onClick={() => setOptions(options.filter((_, j) => j !== i))}
+                      onClick={() => change({ options: renumber(options.filter((_, j) => j !== i)) })}
                       className="shrink-0 text-red-600 hover:text-red-400 transition-colors"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -265,7 +361,7 @@ export function QuestionEditor({
                         type="number"
                         min={1}
                         value={defaultPoints}
-                        onChange={(e) => setDefaultPoints(Number(e.target.value))}
+                        onChange={(e) => change({ defaultPoints: Number(e.target.value) })}
                         className="w-16 rounded border border-[#7a5c1c] bg-[#080a10] px-2 py-1 text-sm text-[#e8d5a0] outline-none focus:border-[#c8a84b] transition-colors text-center"
                       />
                     </label>
@@ -275,7 +371,7 @@ export function QuestionEditor({
                         type="number"
                         min={0}
                         value={negativePoints}
-                        onChange={(e) => setNegativePoints(Number(e.target.value))}
+                        onChange={(e) => change({ negativePoints: Number(e.target.value) })}
                         className="w-16 rounded border border-[#7a5c1c] bg-[#080a10] px-2 py-1 text-sm text-[#e8d5a0] outline-none focus:border-[#c8a84b] transition-colors text-center"
                       />
                     </label>
@@ -286,7 +382,7 @@ export function QuestionEditor({
                 className="w-full rounded border border-[#7a5c1c] bg-[#080a10] px-4 py-2.5 text-sm text-[#e8d5a0] placeholder-[#6b5e42] outline-none focus:border-[#c8a84b] transition-colors resize-none"
                 rows={4}
                 value={acceptedRaw}
-                onChange={(e) => setAcceptedRaw(e.target.value)}
+                onChange={(e) => change({ acceptedRaw: e.target.value })}
                 placeholder={"paris\nparis, france\nla belle ville"}
               />
             </div>
@@ -296,7 +392,7 @@ export function QuestionEditor({
           {question.type === 'DUEL' && duelQuestions.map((item, i) => {
             const letter = duelLetter(item.position)
             const update = (changes: Partial<typeof item>) =>
-              setDuelQuestions(duelQuestions.map((d, j) => (j === i ? { ...d, ...changes } : d)))
+              change({ duelQuestions: duelQuestions.map((d, j) => (j === i ? { ...d, ...changes } : d)) })
             return (
               <div key={item.position} className="flex flex-col gap-2">
                 <Input
@@ -328,14 +424,14 @@ export function QuestionEditor({
                     type="number"
                     min={1}
                     value={defaultPoints}
-                    onChange={(e) => setDefaultPoints(Number(e.target.value))}
+                    onChange={(e) => change({ defaultPoints: Number(e.target.value) })}
                     className="w-16 rounded border border-[#7a5c1c] bg-[#080a10] px-2 py-1 text-sm text-[#e8d5a0] outline-none focus:border-[#c8a84b] transition-colors text-center"
                   />
                 </label>
               </div>
               <div className="flex flex-col gap-1.5">
                 {hints.map((hint, i) => (
-                  <div key={i} className="flex items-center gap-2">
+                  <div key={hint.id} className="flex items-center gap-2">
                     <span className="shrink-0 w-5 text-center text-xs text-[#6b5e42]">{i + 1}</span>
                     <input
                       className="flex-1 rounded border border-[#7a5c1c] bg-[#080a10] px-3 py-1.5 text-sm text-[#e8d5a0] placeholder-[#6b5e42] outline-none focus:border-[#c8a84b] transition-colors"
@@ -344,7 +440,7 @@ export function QuestionEditor({
                       onChange={(e) => {
                         const next = [...hints]
                         next[i] = { ...next[i], text: e.target.value }
-                        setHints(next)
+                        change({ hints: next })
                       }}
                     />
                     <label className="flex items-center gap-1.5 text-xs text-[#6b5e42] shrink-0">
@@ -356,13 +452,13 @@ export function QuestionEditor({
                         onChange={(e) => {
                           const next = [...hints]
                           next[i] = { ...next[i], points: Number(e.target.value) }
-                          setHints(next)
+                          change({ hints: next })
                         }}
                         className="w-14 rounded border border-[#7a5c1c] bg-[#080a10] px-2 py-1.5 text-sm text-[#e8d5a0] outline-none focus:border-[#c8a84b] transition-colors text-center"
                       />
                     </label>
                     <button
-                      onClick={() => setHints(hints.filter((_, j) => j !== i))}
+                      onClick={() => change({ hints: renumber(hints.filter((_, j) => j !== i)) })}
                       className="shrink-0 text-red-600 hover:text-red-400 transition-colors"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -399,9 +495,11 @@ export function QuestionEditor({
             </p>
           )}
 
-          <Button size="sm" onClick={save} disabled={saving} className="self-start">
-            {saving ? 'Saving…' : 'Save question'}
-          </Button>
+          {status !== 'error' && (
+            <p role="status" className="text-xs text-[#9d8a5e]">
+              {status === 'saving' ? 'Saving…' : status === 'saved' ? '✓ Saved' : 'Changes save automatically'}
+            </p>
+          )}
 
         </div>
       )}

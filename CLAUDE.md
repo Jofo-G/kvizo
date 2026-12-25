@@ -71,6 +71,8 @@ Scoring happens only in Postgres; never compute or write scores from the client.
 
 **Adding a question type** touches the `questions_type_check` constraint (new migration), `QuestionType`, the quiz editor and `BulkAddPanel`, import validation in `QuizEditorPage`, `PlayerQuestionView`, and `HostSessionPage`. The "does this type accept answers" check lives in `opensOnStart()` (`src/shared/lib/questions.ts`) for the host, but is still repeated inline as `!== 'FOLLOW_UP' && ...` in the editor, `quizApi.ts` and `PlayerQuestionView`; search for it.
 
+**The question editor autosaves** (`useAutosave`): route every edit in `QuestionEditor` through `change()`, and call `flushQuestions()` in `QuizEditorPage` before anything that reads questions back from the database or leaves the page.
+
 **Adding a question field** also means updating `exportQuiz`, the `QuizExport` types and the `replace_quiz_from_export` function, or it is lost on JSON import/export.
 
 ## Database changes
