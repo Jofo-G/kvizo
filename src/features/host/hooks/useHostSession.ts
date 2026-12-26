@@ -98,6 +98,12 @@ export function useHostSession(sessionId: string) {
     await reload()
   }
 
+  /** Decide which sets High-stakes draws from */
+  async function assignHighStakesSets(setIds: string[]) {
+    await updateSession(sessionId, { high_stakes_set_ids: setIds })
+    await reload()
+  }
+
   /** Choose the stake for the attacker, which also draws the question */
   async function stakeDuel(points: number) {
     try {
@@ -173,6 +179,7 @@ export function useHostSession(sessionId: string) {
     revealNextHint,
     updateDuel,
     assignDuelSets,
+    assignHighStakesSets,
     stakeDuel,
     startDuel,
     closeHighStakes,

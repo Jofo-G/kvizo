@@ -156,7 +156,10 @@ export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onU
         {duel.high_stakes && !started && (
           <div className="flex flex-col gap-3">
             <p className="text-center text-[#e8d5a0]">
-              Ask {attacker?.display_name ?? 'the attacker'} your own question out loud. Did they get it right?
+              {duel.variant
+                ? `Read the question below out loud to ${attacker?.display_name ?? 'the attacker'}; players do not see it.`
+                : `Ask ${attacker?.display_name ?? 'the attacker'} your own question out loud.`}{' '}
+              Did they get it right?
             </p>
             <div className="flex gap-3">
               <Button size="lg" className="flex-1" disabled={busy} onClick={() => run(() => onHighStakesResult(true))}>
@@ -196,7 +199,7 @@ export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onU
           </div>
         )}
 
-        {!started && chosenQuestion?.text && (
+        {!started && !duel.high_stakes && chosenQuestion?.text && (
           <p className="text-center text-sm text-[#9d8a5e]">Players do not see the question yet.</p>
         )}
 
@@ -206,7 +209,7 @@ export function DuelPanel({ session, players, sets, setsFailed, onRetrySets, onU
           </p>
         )}
 
-        {!started && duel.variant && (
+        {!started && !duel.high_stakes && duel.variant && (
           <Button
             size="lg"
             className="w-full"

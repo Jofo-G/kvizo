@@ -161,7 +161,7 @@ export function DuelSetsEditor({ quizId, registerFlush }: Props) {
       {!collapsed && loadState === 'ready' && (
         <>
           <p className="text-sm text-[#9d8a5e]">
-            Every duel in this quiz draws a random question from these sets. In the lobby you can choose which sets each player gets.
+            Every duel in this quiz draws a random question from these sets. In the lobby you can choose which sets each player gets and which are for High-stakes.
           </p>
 
           {sets.map((set, i) => {

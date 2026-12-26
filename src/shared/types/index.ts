@@ -133,9 +133,9 @@ export interface DuelState {
   duelist_ids: string[]
   /** Stake of 1-3, chosen by the attacker */
   points: number | null
-  /** Set of the drawn question; null before the draw or when the quiz has no questions */
+  /** Set of the drawn question; null before the draw or when the host asks their own */
   set_id: string | null
-  /** Drawn question 1-3 (A-C) of the set; filled in by the database with the stake */
+  /** Drawn question 1-3 (A-C) of the set; filled in by the database with the stake, and again for high-stakes */
   variant: number | null
   /** The attacker faces the quiz master for triple points; the defender is out */
   high_stakes: boolean
@@ -162,6 +162,8 @@ export interface QuizSession {
   duel_state: DuelState | null
   /** Duel questions already played, as "set_id:variant" */
   duel_used: string[]
+  /** Sets High-stakes draws from; empty means the host asks their own questions */
+  high_stakes_set_ids: string[]
   started_at: string | null
   finished_at: string | null
   created_at: string

@@ -37,6 +37,7 @@ export function HostSessionPage() {
     revealNextHint,
     updateDuel,
     assignDuelSets,
+    assignHighStakesSets,
     stakeDuel,
     startDuel,
     closeHighStakes,
@@ -58,8 +59,7 @@ export function HostSessionPage() {
     queryFn: () => fetchDuelSets(session!.quiz_id),
     enabled: hasDuels && !!session?.quiz_id,
   })
-  // A single set needs no assigning: every question is drawn from it
-  const canAssignDuelSets = hasDuels && (duelSets?.length ?? 0) > 1
+  const canAssignDuelSets = hasDuels && !!duelSets?.length
 
   const currentQuestion: Question | undefined = questions?.find(
     (q) => q.id === session?.current_question_id,
@@ -319,9 +319,15 @@ export function HostSessionPage() {
                 </div>
               ))}
             </div>
-            {canAssignDuelSets && players.length > 0 && (
+            {canAssignDuelSets && (
               <div className="mb-6">
-                <DuelSetAssignments sets={duelSets!} players={players} onAssign={assignDuelSets} />
+                <DuelSetAssignments
+                  sets={duelSets!}
+                  players={players}
+                  highStakesSetIds={session.high_stakes_set_ids}
+                  onAssign={assignDuelSets}
+                  onAssignHighStakes={assignHighStakesSets}
+                />
               </div>
             )}
             <Button
@@ -647,9 +653,15 @@ export function HostSessionPage() {
                 <p className="text-sm text-center text-[#9d8a5e] py-4">No players yet</p>
               )}
             </div>
-            {canAssignDuelSets && !isFinished && players.length > 0 && (
+            {canAssignDuelSets && !isFinished && (
               <div className="mt-6">
-                <DuelSetAssignments sets={duelSets!} players={players} onAssign={assignDuelSets} />
+                <DuelSetAssignments
+                  sets={duelSets!}
+                  players={players}
+                  highStakesSetIds={session.high_stakes_set_ids}
+                  onAssign={assignDuelSets}
+                  onAssignHighStakes={assignHighStakesSets}
+                />
               </div>
             )}
           </Card>
